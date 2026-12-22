@@ -104,7 +104,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
       );
     }
 
-    final accessibleAsync = ref.watch(accessibleLocationsProvider);
+    final accessibleAsync = ref.watch(programCentresProvider);
     final isSuperAdmin =
         ref.watch(currentProfileProvider).value?.isSuperAdmin ?? false;
 
@@ -173,7 +173,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
     // obvious, so anyone who holds several locations needs it spelled out —
     // otherwise an event marked at two locations looks identical either way.
     final holdsSeveralLocations =
-        (ref.watch(accessibleLocationsProvider).value?.length ?? 0) > 1;
+        (ref.watch(programCentresProvider).value?.length ?? 0) > 1;
 
     return Scaffold(
       appBar: AppBar(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/models/member.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../dashboard/providers/dashboard_provider.dart';
@@ -30,6 +31,22 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
+  final _roundsController = TextEditingController();
+  final _orgController = TextEditingController();
+  final _roleController = TextEditingController();
+  final _workCityController = TextEditingController();
+  final _institutionController = TextEditingController();
+  final _courseController = TextEditingController();
+  final _studyYearController = TextEditingController();
+  final _qualFieldController = TextEditingController();
+  final _qualInstitutionController = TextEditingController();
+  final _qualYearController = TextEditingController();
+  final _notesController = TextEditingController();
+  DevoteeType _devoteeType = DevoteeType.youth;
+  OccupationStatus? _occupation;
+  QualificationLevel? _qualification;
+  // Rounds as loaded, so a save only records a chanting update on a change.
+  int? _savedRounds;
   DateTime? _dob;
   // Defaults to today for a new devotee; overwritten with the stored
   // value when editing an existing one.
@@ -47,6 +64,21 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
     _nameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
+    for (final c in [
+      _roundsController,
+      _orgController,
+      _roleController,
+      _workCityController,
+      _institutionController,
+      _courseController,
+      _studyYearController,
+      _qualFieldController,
+      _qualInstitutionController,
+      _qualYearController,
+      _notesController,
+    ]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -57,9 +89,35 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
     // If editing, load existing data
     if (widget.isEditing && !_loaded) {
       final memberAsync = ref.watch(memberByIdProvider(widget.memberId!));
+      final roundsAsync =
+          ref.watch(chantingHistoryProvider(widget.memberId!));
+      if (roundsAsync.isLoading) {
+        return Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: const Center(child: CircularProgressIndicator()),
+        );
+      }
       return memberAsync.when(
         data: (member) {
           if (member != null && !_loaded) {
+            final history = roundsAsync.value ?? const <ChantingUpdate>[];
+            _savedRounds = history.isEmpty ? null : history.first.rounds;
+            _roundsController.text = _savedRounds?.toString() ?? '';
+            _devoteeType = member.devoteeType;
+            _occupation = member.occupationStatus;
+            _qualification = member.highestQualification;
+            _orgController.text = member.orgName ?? '';
+            _roleController.text = member.jobRole ?? '';
+            _workCityController.text = member.workCity ?? '';
+            _institutionController.text = member.studyInstitution ?? '';
+            _courseController.text = member.studyCourse ?? '';
+            _studyYearController.text = member.studyYear?.toString() ?? '';
+            _qualFieldController.text = member.qualificationField ?? '';
+            _qualInstitutionController.text =
+                member.qualificationInstitution ?? '';
+            _qualYearController.text =
+                member.qualificationYear?.toString() ?? '';
+            _notesController.text = member.notes ?? '';
             _nameController.text = member.fullName;
             _phoneController.text = member.phone ?? '';
             _emailController.text = member.email ?? '';
@@ -325,6 +383,9 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
                     return null;
                   },
                 ),
+                const SizedBox(height: 24),
+
+                ..._buildProfileFields(context),
                 const SizedBox(height: 40),
 
                 // Save button
@@ -353,6 +414,161 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
     );
   }
 
+  String? _text(TextEditingController c) {
+    final v = c.text.trim();
+    return v.isEmpty ? null : v;
+  }
+
+  MemberProfileInput _profileInput() => MemberProfileInput(
+        devoteeType: _devoteeType,
+        notes: _text(_notesController),
+        occupationStatus: _occupation,
+        orgName: _text(_orgController),
+        jobRole: _text(_roleController),
+        workCity: _text(_workCityController),
+        studyInstitution: _text(_institutionController),
+        studyCourse: _text(_courseController),
+        studyYear: int.tryParse(_studyYearController.text.trim()),
+        highestQualification: _qualification,
+        qualificationField:
+            _qualification == null ? null : _text(_qualFieldController),
+        qualificationInstitution:
+            _qualification == null ? null : _text(_qualInstitutionController),
+        qualificationYear: _qualification == null
+            ? null
+            : int.tryParse(_qualYearController.text.trim()),
+      );
+
+  Widget _label(BuildContext context, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(text, style: Theme.of(context).textTheme.labelLarge),
+      );
+
+  Widget _field(
+    TextEditingController controller,
+    String hint, {
+    IconData? icon,
+    bool number = false,
+    String? Function(String?)? validator,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: TextFormField(
+        controller: controller,
+        keyboardType: number ? TextInputType.number : TextInputType.text,
+        textCapitalization:
+            number ? TextCapitalization.none : TextCapitalization.words,
+        decoration: InputDecoration(
+          hintText: hint,
+          prefixIcon: icon == null ? null : Icon(icon),
+        ),
+        validator: validator,
+      ),
+    );
+  }
+
+  String? Function(String?) _intRange(int min, int max, String what) =>
+      (v) {
+        if (v == null || v.trim().isEmpty) return null;
+        final n = int.tryParse(v.trim());
+        if (n == null || n < min || n > max) {
+          return '$what must be between $min and $max';
+        }
+        return null;
+      };
+
+  /// Type, chanting, work or study, education and notes. All optional, so
+  /// an admin can add a devotee quickly and fill these in over time.
+  List<Widget> _buildProfileFields(BuildContext context) {
+    final working = _occupation?.isWorking ?? false;
+    final student = _occupation == OccupationStatus.student;
+    return [
+      _label(context, 'Type'),
+      SegmentedButton<DevoteeType>(
+        segments: [
+          for (final t in DevoteeType.values)
+            ButtonSegment(value: t, label: Text(t.label)),
+        ],
+        selected: {_devoteeType},
+        onSelectionChanged: (v) => setState(() => _devoteeType = v.first),
+      ),
+      const SizedBox(height: 24),
+
+      _label(context, 'Rounds chanted daily'),
+      _field(
+        _roundsController,
+        'e.g. 16',
+        icon: Icons.self_improvement_outlined,
+        number: true,
+        validator: _intRange(0, 64, 'Rounds'),
+      ),
+      const SizedBox(height: 8),
+
+      _label(context, 'Occupation'),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final o in OccupationStatus.values)
+            ChoiceChip(
+              label: Text(o.label),
+              selected: _occupation == o,
+              selectedColor: AppColors.saffron.withValues(alpha: 0.2),
+              onSelected: (on) => setState(() => _occupation = on ? o : null),
+            ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      if (working) ...[
+        _field(_orgController, 'Company or organisation',
+            icon: Icons.business_outlined),
+        _field(_roleController, 'Role or designation',
+            icon: Icons.badge_outlined),
+        _field(_workCityController, 'Work location (city or area)',
+            icon: Icons.place_outlined),
+      ],
+      if (student) ...[
+        _field(_institutionController, 'College or school',
+            icon: Icons.school_outlined),
+        _field(_courseController, 'Course (e.g. BE Computer, or School)',
+            icon: Icons.menu_book_outlined),
+        _field(_studyYearController, 'Year or class (1 to 12)',
+            icon: Icons.format_list_numbered, number: true,
+            validator: _intRange(1, 12, 'Year')),
+      ],
+      const SizedBox(height: 8),
+
+      _label(context, 'Highest qualification completed'),
+      DropdownButtonFormField<QualificationLevel?>(
+        initialValue: _qualification,
+        decoration: const InputDecoration(
+          hintText: 'Select',
+          prefixIcon: Icon(Icons.workspace_premium_outlined),
+        ),
+        items: [
+          const DropdownMenuItem(value: null, child: Text('Not set')),
+          for (final q in QualificationLevel.values)
+            DropdownMenuItem(value: q, child: Text(q.label)),
+        ],
+        onChanged: (v) => setState(() => _qualification = v),
+      ),
+      const SizedBox(height: 16),
+      if (_qualification != null) ...[
+        _field(_qualFieldController, 'Field (e.g. Commerce, IT)'),
+        _field(_qualInstitutionController, 'Institution'),
+        _field(_qualYearController, 'Year completed', number: true,
+            validator: _intRange(1950, 2100, 'Year')),
+      ],
+
+      _label(context, 'Notes'),
+      TextFormField(
+        controller: _notesController,
+        maxLines: 3,
+        decoration: const InputDecoration(hintText: 'Anything else to remember'),
+      ),
+    ];
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_dob == null) {
@@ -376,7 +592,12 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
           ? (_memberLocationId ?? '')
           : (_selectedLocationId ?? '');
 
+      final profile = _profileInput();
+      final rounds = int.tryParse(_roundsController.text.trim());
+      String memberId;
+
       if (widget.isEditing) {
+        memberId = widget.memberId!;
         await updateMember(
           memberId: widget.memberId!,
           fullName: _nameController.text.trim(),
@@ -388,9 +609,10 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
               ? null
               : _emailController.text.trim(),
           joinedOn: _joinedOn,
+          profile: profile,
         );
       } else {
-        await addMember(
+        memberId = await addMember(
           fullName: _nameController.text.trim(),
           dob: _dob,
           phone: _phoneController.text.trim().isEmpty
@@ -401,7 +623,13 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
               : _emailController.text.trim(),
           locationId: locationId,
           joinedOn: _joinedOn,
+          profile: profile,
         );
+      }
+
+      if (rounds != null && rounds != _savedRounds) {
+        await recordRounds(memberId: memberId, rounds: rounds);
+        _savedRounds = rounds;
       }
 
       if (!mounted) return;
@@ -418,6 +646,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
       // The boy's own detail page and this form's loader.
       ref.invalidate(memberDetailProvider);
       ref.invalidate(memberByIdProvider);
+      ref.invalidate(chantingHistoryProvider);
       // Roster changes shift each session's total member count too.
       ref.invalidate(locationSummaryProvider);
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/models/member.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/motifs.dart';
@@ -20,6 +21,9 @@ class ManageMembersScreen extends ConsumerStatefulWidget {
 class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
   /// Only used by super admin — null means "All Locations".
   String? _selectedLocationId;
+
+  /// Also list dormant and left devotees, so they can be made active again.
+  bool _showInactive = false;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +62,11 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
     bool isSuperAdmin,
     String? effectiveLocationId,
   ) {
-    final membersAsync = ref.watch(membersListProvider(effectiveLocationId));
+    final listKey = (
+      locationId: effectiveLocationId,
+      includeInactive: _showInactive,
+    );
+    final membersAsync = ref.watch(membersListProvider(listKey));
     final accessible = ref.watch(accessibleLocationsProvider).value ?? const [];
     // Only worth a filter row when this admin holds more than one location.
     final showLocationFilter = accessible.length > 1;
@@ -126,6 +134,19 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
             ),
             const SizedBox(height: 4),
           ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FilterChip(
+                selected: _showInactive,
+                label: const Text('Show dormant and left'),
+                selectedColor: AppColors.saffron.withValues(alpha: 0.2),
+                checkmarkColor: AppColors.saffronDark,
+                onSelected: (v) => setState(() => _showInactive = v),
+              ),
+            ),
+          ),
           Expanded(
             child: membersAsync.when(
               data: (members) {
@@ -194,6 +215,7 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
                         ),
                         subtitle: Text(
                           [
+                            if (!member.isActive) member.status.label,
                             if (locationLabel != null) locationLabel,
                             if (member.phone != null) member.phone!,
                           ].join(' • '),
@@ -213,18 +235,23 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
                                 context.push('$base/members/edit/${member.id}');
                               },
                             ),
-                            IconButton(
-                              icon: Icon(
-                                Icons.delete_outline,
-                                size: 20,
-                                color: AppColors.error,
-                              ),
-                              onPressed: () => _confirmDelete(
+                            PopupMenuButton<MemberStatus>(
+                              tooltip: 'Change status',
+                              icon: const Icon(Icons.more_vert, size: 20),
+                              onSelected: (status) => _confirmStatus(
                                 context,
                                 ref,
-                                member.id,
-                                member.fullName,
+                                member,
+                                status,
                               ),
+                              itemBuilder: (context) => [
+                                for (final status in MemberStatus.values)
+                                  if (status != member.status)
+                                    PopupMenuItem(
+                                      value: status,
+                                      child: Text('Set as ${status.label.toLowerCase()}'),
+                                    ),
+                              ],
                             ),
                           ],
                         ),
@@ -247,7 +274,7 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
                       const SizedBox(height: 16),
                       OutlinedButton(
                         onPressed: () => ref.invalidate(
-                            membersListProvider(effectiveLocationId)),
+                            membersListProvider(listKey)),
                         child: const Text('Retry'),
                       ),
                     ],
@@ -261,18 +288,42 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
     );
   }
 
-  Future<void> _confirmDelete(
+  Future<void> _confirmStatus(
     BuildContext context,
     WidgetRef ref,
-    String memberId,
-    String memberName,
+    Member member,
+    MemberStatus status,
   ) async {
+    final noteController = TextEditingController();
+    final explanation = switch (status) {
+      MemberStatus.active =>
+        '${member.fullName} will be back on the attendance list.',
+      MemberStatus.dormant =>
+        '${member.fullName} will leave the attendance and follow-up lists. '
+            'Their details and history stay, and you can make them active again.',
+      MemberStatus.left =>
+        '${member.fullName} will leave the attendance and follow-up lists. '
+            'Their details and history stay.',
+    };
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Remove Devotee'),
-        content: Text(
-          'Remove $memberName from the active list? Their attendance history will be preserved.',
+        title: Text('Set as ${status.label.toLowerCase()}?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(explanation),
+            if (status != MemberStatus.active) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: noteController,
+                decoration: const InputDecoration(
+                  hintText: 'Reason (optional), e.g. moved to Pune',
+                ),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(
@@ -281,22 +332,36 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: const Text('Remove'),
+            child: Text('Set as ${status.label.toLowerCase()}'),
           ),
         ],
       ),
     );
+    final note = noteController.text.trim();
+    noteController.dispose();
+    if (confirmed != true) return;
 
-    if (confirmed == true) {
-      await softDeleteMember(memberId);
-      ref.invalidate(membersListProvider);
-      ref.invalidate(activeMembersProvider);
-      ref.invalidate(allActiveMembersProvider);
-      ref.invalidate(memberCountByLocationProvider);
-      ref.invalidate(memberSummaryProvider);
-      // Roster changes shift each session's total member count too.
-      ref.invalidate(locationSummaryProvider);
+    try {
+      await setMemberStatus(
+        member.id,
+        status,
+        note: note.isEmpty ? null : note,
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error),
+      );
+      return;
     }
+    ref.invalidate(membersListProvider);
+    ref.invalidate(memberByIdProvider);
+    ref.invalidate(memberDetailProvider);
+    ref.invalidate(activeMembersProvider);
+    ref.invalidate(allActiveMembersProvider);
+    ref.invalidate(memberCountByLocationProvider);
+    ref.invalidate(memberSummaryProvider);
+    // Roster changes shift each session's total member count too.
+    ref.invalidate(locationSummaryProvider);
   }
 }

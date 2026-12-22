@@ -42,7 +42,7 @@ final activeMembersProvider =
       .from('members')
       .select()
       .inFilter('location_id', ids)
-      .eq('is_active', true)
+      .eq('status', 'active')
       .lte('joined_on', params.date)
       .order('full_name');
 

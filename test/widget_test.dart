@@ -24,7 +24,11 @@ void main() {
         'phone': '9876543210',
         'email': 'rohit@example.com',
         'location_id': 'loc-1',
-        'is_active': true,
+        'status': 'dormant',
+        'devotee_type': 'grihastha',
+        'occupation_status': 'working',
+        'org_name': 'Acme',
+        'study_year': 3,
         'created_by': 'user-1',
         'created_at': '2025-01-01T00:00:00.000Z',
         'joined_on': '2025-01-01',
@@ -32,7 +36,53 @@ void main() {
       final member = Member.fromJson(json);
       expect(member.id, 'mem-1');
       expect(member.fullName, 'Rohit Sharma');
-      expect(member.isActive, true);
+      expect(member.status, MemberStatus.dormant);
+      expect(member.isActive, false);
+      expect(member.devoteeType, DevoteeType.grihastha);
+      expect(member.occupationStatus, OccupationStatus.working);
+      expect(member.studyYear, 3);
+    });
+
+    test('Member.fromJson defaults new fields for old rows', () {
+      final member = Member.fromJson({
+        'id': 'mem-2',
+        'full_name': 'A',
+        'location_id': 'loc-1',
+        'created_by': 'user-1',
+        'created_at': '2025-01-01T00:00:00.000Z',
+        'joined_on': '2025-01-01',
+      });
+      expect(member.status, MemberStatus.active);
+      expect(member.devoteeType, DevoteeType.youth);
+      expect(member.occupationStatus, isNull);
+    });
+
+    test('MemberProfileInput clears fields that no longer apply', () {
+      final json = const MemberProfileInput(
+        occupationStatus: OccupationStatus.student,
+        orgName: 'Old job',
+        studyInstitution: 'SPIT',
+        studyYear: 2,
+      ).toJson();
+      expect(json['org_name'], isNull);
+      expect(json['study_institution'], 'SPIT');
+      expect(json['occupation_status'], 'student');
+
+      final working = const MemberProfileInput(
+        occupationStatus: OccupationStatus.selfEmployed,
+        orgName: 'Own shop',
+        studyInstitution: 'Old college',
+      ).toJson();
+      expect(working['org_name'], 'Own shop');
+      expect(working['study_institution'], isNull);
+    });
+
+    test('Location kind defaults to centre', () {
+      final loc = Location.fromJson({
+        'id': 'l', 'name': 'TVP group', 'kind': 'group',
+        'created_at': '2025-01-01T00:00:00.000Z',
+      });
+      expect(loc.isGroup, true);
     });
 
     test('Session.fromJson creates valid Session', () {

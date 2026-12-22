@@ -599,3 +599,28 @@ select json_build_object(
   )
 ) as schema_dump;
 ```
+
+## Devotee profiles and status (Dec 2026)
+
+Migration: [`supabase/devotee_profile_revamp.sql`](supabase/devotee_profile_revamp.sql).
+Apply it together with the app build that reads `status`: it drops
+`members.is_active`, which older builds still read.
+
+- `members.status` (`active` / `dormant` / `left`) replaces `is_active`.
+  Only `active` devotees are marked or listed for follow-ups; dormant and
+  left keep their details and history. A trigger stamps
+  `status_changed_on`, `updated_at` and `updated_by`. Admins can no longer
+  delete devotees; only a super admin can.
+- `members.devotee_type` (`youth` / `grihastha`), `notes`,
+  `spouse_member_id`, and work and education columns
+  (`occupation_status`, `org_name`, `job_role`, `work_city`,
+  `study_institution`, `study_course`, `study_year`,
+  `highest_qualification`, `qualification_*`). Admins see and edit these
+  under the same location scoping as name and phone, which is why they live
+  on `members` rather than a separate table.
+- `chanting_updates`: one row per change in daily rounds (0 to 64), at most
+  one per devotee per day. The newest row is the current figure.
+- `locations.kind` (`centre` / `group`). Groups hold devotees but are left
+  out of attendance marking (`programCentresProvider`).
+- Views `member_overview` (member + location + current rounds) and
+  `followup_candidates` (active only).

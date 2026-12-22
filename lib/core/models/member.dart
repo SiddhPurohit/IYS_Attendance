@@ -1,3 +1,72 @@
+/// Where a devotee stands with the programme. Dormant and left devotees keep
+/// their records and history but are never marked or picked for follow-ups.
+enum MemberStatus {
+  active('active', 'Active'),
+  dormant('dormant', 'Dormant'),
+  left('left', 'Left');
+
+  const MemberStatus(this.value, this.label);
+  final String value;
+  final String label;
+
+  static MemberStatus parse(String? v) =>
+      values.firstWhere((s) => s.value == v, orElse: () => MemberStatus.active);
+}
+
+enum DevoteeType {
+  youth('youth', 'Youth'),
+  grihastha('grihastha', 'Grihastha');
+
+  const DevoteeType(this.value, this.label);
+  final String value;
+  final String label;
+
+  static DevoteeType parse(String? v) =>
+      values.firstWhere((t) => t.value == v, orElse: () => DevoteeType.youth);
+}
+
+enum OccupationStatus {
+  student('student', 'Student'),
+  working('working', 'Working'),
+  selfEmployed('self_employed', 'Self-employed'),
+  homemaker('homemaker', 'Homemaker'),
+  notWorking('not_working', 'Not working'),
+  retired('retired', 'Retired');
+
+  const OccupationStatus(this.value, this.label);
+  final String value;
+  final String label;
+
+  bool get isWorking => this == working || this == selfEmployed;
+
+  static OccupationStatus? parse(String? v) {
+    for (final o in values) {
+      if (o.value == v) return o;
+    }
+    return null;
+  }
+}
+
+enum QualificationLevel {
+  school('school', 'School'),
+  diploma('diploma', 'Diploma'),
+  graduate('graduate', 'Graduate'),
+  postgraduate('postgraduate', 'Postgraduate'),
+  doctorate('doctorate', 'Doctorate'),
+  professional('professional', 'Professional (CA, CS etc.)');
+
+  const QualificationLevel(this.value, this.label);
+  final String value;
+  final String label;
+
+  static QualificationLevel? parse(String? v) {
+    for (final q in values) {
+      if (q.value == v) return q;
+    }
+    return null;
+  }
+}
+
 /// A devotee enrolled at a location.
 class Member {
   final String id;
@@ -6,13 +75,32 @@ class Member {
   final String? phone;
   final String? email;
   final String locationId;
-  final bool isActive;
   final String createdBy;
   final DateTime createdAt;
 
   /// The day this devotee started attending. Sessions before it do not
   /// count towards attendance. Defaults to today for new devotees.
   final DateTime joinedOn;
+
+  final DevoteeType devoteeType;
+  final MemberStatus status;
+  final DateTime? statusChangedOn;
+  final String? statusNote;
+  final String? spouseMemberId;
+  final String? notes;
+
+  // Work and education. Which of these apply depends on [occupationStatus].
+  final OccupationStatus? occupationStatus;
+  final String? orgName;
+  final String? jobRole;
+  final String? workCity;
+  final String? studyInstitution;
+  final String? studyCourse;
+  final int? studyYear;
+  final QualificationLevel? highestQualification;
+  final String? qualificationField;
+  final String? qualificationInstitution;
+  final int? qualificationYear;
 
   const Member({
     required this.id,
@@ -21,38 +109,142 @@ class Member {
     this.phone,
     this.email,
     required this.locationId,
-    required this.isActive,
     required this.createdBy,
     required this.createdAt,
     required this.joinedOn,
+    this.devoteeType = DevoteeType.youth,
+    this.status = MemberStatus.active,
+    this.statusChangedOn,
+    this.statusNote,
+    this.spouseMemberId,
+    this.notes,
+    this.occupationStatus,
+    this.orgName,
+    this.jobRole,
+    this.workCity,
+    this.studyInstitution,
+    this.studyCourse,
+    this.studyYear,
+    this.highestQualification,
+    this.qualificationField,
+    this.qualificationInstitution,
+    this.qualificationYear,
   });
+
+  bool get isActive => status == MemberStatus.active;
+
+  static DateTime? _date(Object? v) =>
+      v == null ? null : DateTime.parse(v as String);
 
   factory Member.fromJson(Map<String, dynamic> json) {
     return Member(
       id: json['id'] as String,
       fullName: json['full_name'] as String,
-      dob: json['dob'] != null ? DateTime.parse(json['dob'] as String) : null,
+      dob: _date(json['dob']),
       phone: json['phone'] as String?,
       email: json['email'] as String?,
       locationId: json['location_id'] as String,
-      isActive: json['is_active'] as bool? ?? true,
       createdBy: json['created_by'] as String,
       createdAt: DateTime.parse(json['created_at'] as String),
       joinedOn: DateTime.parse(json['joined_on'] as String),
+      devoteeType: DevoteeType.parse(json['devotee_type'] as String?),
+      status: MemberStatus.parse(json['status'] as String?),
+      statusChangedOn: _date(json['status_changed_on']),
+      statusNote: json['status_note'] as String?,
+      spouseMemberId: json['spouse_member_id'] as String?,
+      notes: json['notes'] as String?,
+      occupationStatus:
+          OccupationStatus.parse(json['occupation_status'] as String?),
+      orgName: json['org_name'] as String?,
+      jobRole: json['job_role'] as String?,
+      workCity: json['work_city'] as String?,
+      studyInstitution: json['study_institution'] as String?,
+      studyCourse: json['study_course'] as String?,
+      studyYear: (json['study_year'] as num?)?.toInt(),
+      highestQualification:
+          QualificationLevel.parse(json['highest_qualification'] as String?),
+      qualificationField: json['qualification_field'] as String?,
+      qualificationInstitution: json['qualification_institution'] as String?,
+      qualificationYear: (json['qualification_year'] as num?)?.toInt(),
     );
   }
+}
 
-  /// Returns the fields to insert/update (excludes id, created_at).
-  Map<String, dynamic> toInsertJson() {
+/// The profile fields an admin edits on the devotee form, beyond name,
+/// contact and dates. Kept as one value so the save functions stay short.
+class MemberProfileInput {
+  final DevoteeType devoteeType;
+  final String? notes;
+  final OccupationStatus? occupationStatus;
+  final String? orgName;
+  final String? jobRole;
+  final String? workCity;
+  final String? studyInstitution;
+  final String? studyCourse;
+  final int? studyYear;
+  final QualificationLevel? highestQualification;
+  final String? qualificationField;
+  final String? qualificationInstitution;
+  final int? qualificationYear;
+
+  const MemberProfileInput({
+    this.devoteeType = DevoteeType.youth,
+    this.notes,
+    this.occupationStatus,
+    this.orgName,
+    this.jobRole,
+    this.workCity,
+    this.studyInstitution,
+    this.studyCourse,
+    this.studyYear,
+    this.highestQualification,
+    this.qualificationField,
+    this.qualificationInstitution,
+    this.qualificationYear,
+  });
+
+  /// Column values to write. Work fields are cleared unless the devotee is
+  /// working, and study fields unless they are a student, so a devotee who
+  /// moves from college to a job doesn't keep stale college details.
+  Map<String, dynamic> toJson() {
+    final working = occupationStatus?.isWorking ?? false;
+    final student = occupationStatus == OccupationStatus.student;
     return {
-      'full_name': fullName,
-      if (dob != null) 'dob': dob!.toIso8601String().split('T').first,
-      if (phone != null) 'phone': phone,
-      if (email != null) 'email': email,
-      'location_id': locationId,
-      'is_active': isActive,
-      'created_by': createdBy,
-      'joined_on': joinedOn.toIso8601String().split('T').first,
+      'devotee_type': devoteeType.value,
+      'notes': notes,
+      'occupation_status': occupationStatus?.value,
+      'org_name': working ? orgName : null,
+      'job_role': working ? jobRole : null,
+      'work_city': working ? workCity : null,
+      'study_institution': student ? studyInstitution : null,
+      'study_course': student ? studyCourse : null,
+      'study_year': student ? studyYear : null,
+      'highest_qualification': highestQualification?.value,
+      'qualification_field': qualificationField,
+      'qualification_institution': qualificationInstitution,
+      'qualification_year': qualificationYear,
     };
   }
+}
+
+/// One recorded change in a devotee's daily rounds.
+class ChantingUpdate {
+  final String id;
+  final int rounds;
+  final DateTime recordedOn;
+  final String? note;
+
+  const ChantingUpdate({
+    required this.id,
+    required this.rounds,
+    required this.recordedOn,
+    this.note,
+  });
+
+  factory ChantingUpdate.fromJson(Map<String, dynamic> json) => ChantingUpdate(
+        id: json['id'] as String,
+        rounds: (json['rounds'] as num).toInt(),
+        recordedOn: DateTime.parse(json['recorded_on'] as String),
+        note: json['note'] as String?,
+      );
 }
