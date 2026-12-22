@@ -43,6 +43,13 @@ final accessibleLocationsProvider = FutureProvider<List<Location>>((ref) async {
   return all.where((l) => granted.contains(l.id)).toList();
 });
 
+/// The accessible locations that run programmes. Groups hold devotees but
+/// never have sessions, so they are left out of attendance marking.
+final programCentresProvider = FutureProvider<List<Location>>((ref) async {
+  final all = await ref.watch(accessibleLocationsProvider.future);
+  return all.where((l) => !l.isGroup).toList();
+});
+
 /// Fetches a single location's name by id (for display in headers/subtitles).
 final locationNameProvider =
     FutureProvider.family<String, String>((ref, locationId) async {
@@ -82,7 +89,7 @@ final allActiveMembersProvider = FutureProvider<List<Member>>((ref) async {
   final response = await _client
       .from('members')
       .select()
-      .eq('is_active', true)
+      .eq('status', 'active')
       .order('full_name');
   return (response as List).map((e) => Member.fromJson(e)).toList();
 });

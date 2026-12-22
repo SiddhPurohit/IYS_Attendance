@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/models/member.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../members/providers/members_provider.dart';
 import '../providers/dashboard_provider.dart';
 import '../widgets/attendance_line_chart.dart';
 import '../widgets/summary_card.dart';
@@ -17,6 +19,7 @@ class MemberDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final memberAsync = ref.watch(memberDetailProvider(memberId));
     final historyAsync = ref.watch(memberAttendanceHistoryProvider(memberId));
+    final roundsAsync = ref.watch(chantingHistoryProvider(memberId));
 
     return Scaffold(
       appBar: AppBar(
@@ -112,9 +115,8 @@ class MemberDetailScreen extends ConsumerWidget {
                                               BorderRadius.circular(6),
                                         ),
                                         child: Text(
-                                          member.isActive
-                                              ? 'Active'
-                                              : 'Inactive',
+                                          '${member.status.label} · '
+                                          '${member.devoteeType.label}',
                                           style: TextStyle(
                                             color: member.isActive
                                                 ? AppColors.presentGreen
@@ -160,6 +162,24 @@ class MemberDetailScreen extends ConsumerWidget {
                               Icons.event_available_outlined,
                               'Joined',
                               DateFormat.yMMMd().format(member.joinedOn),
+                            ),
+                            if (!member.isActive &&
+                                member.statusChangedOn != null) ...[
+                              const SizedBox(height: 10),
+                              _buildInfoRow(
+                                Icons.pause_circle_outline,
+                                '${member.status.label} since',
+                                [
+                                  DateFormat.yMMMd()
+                                      .format(member.statusChangedOn!),
+                                  if (member.statusNote != null)
+                                    member.statusNote!,
+                                ].join(' · '),
+                              ),
+                            ],
+                            ..._buildBackgroundRows(
+                              member,
+                              roundsAsync.value ?? const [],
                             ),
                           ],
                         ),
@@ -350,6 +370,68 @@ class MemberDetailScreen extends ConsumerWidget {
     );
   }
 
+  /// Rounds, work or study, education and notes, each shown only when set.
+  List<Widget> _buildBackgroundRows(
+    Member member,
+    List<ChantingUpdate> rounds,
+  ) {
+    final rows = <(IconData, String, String)>[];
+    if (rounds.isNotEmpty) {
+      final current = rounds.first;
+      final previous = rounds.length > 1 ? rounds[1].rounds : null;
+      rows.add((
+        Icons.self_improvement_outlined,
+        'Rounds',
+        [
+          '${current.rounds} daily',
+          'since ${DateFormat.yMMMd().format(current.recordedOn)}',
+          if (previous != null) 'was $previous',
+        ].join(' · '),
+      ));
+    }
+    final occupation = member.occupationStatus;
+    if (occupation != null) {
+      final detail = occupation.isWorking
+          ? [member.jobRole, member.orgName, member.workCity]
+          : occupation == OccupationStatus.student
+              ? [
+                  member.studyCourse,
+                  if (member.studyYear != null) 'year ${member.studyYear}',
+                  member.studyInstitution,
+                ]
+              : const <String?>[];
+      rows.add((
+        occupation == OccupationStatus.student
+            ? Icons.school_outlined
+            : Icons.work_outline,
+        occupation.label,
+        detail.whereType<String>().join(', ').ifEmpty('No details yet'),
+      ));
+    }
+    final qualification = member.highestQualification;
+    if (qualification != null) {
+      rows.add((
+        Icons.workspace_premium_outlined,
+        'Education',
+        [
+          qualification.label,
+          member.qualificationField,
+          member.qualificationInstitution,
+          member.qualificationYear?.toString(),
+        ].whereType<String>().join(', '),
+      ));
+    }
+    if (member.notes != null && member.notes!.isNotEmpty) {
+      rows.add((Icons.notes_outlined, 'Notes', member.notes!));
+    }
+    return [
+      for (final (icon, label, value) in rows) ...[
+        const SizedBox(height: 10),
+        _buildInfoRow(icon, label, value),
+      ],
+    ];
+  }
+
   Widget _buildInfoRow(IconData icon, String label, String value) {
     return Row(
       children: [
@@ -493,4 +575,8 @@ class MemberDetailScreen extends ConsumerWidget {
       title: 'Cumulative Attendance %',
     );
   }
+}
+
+extension on String {
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
 }
