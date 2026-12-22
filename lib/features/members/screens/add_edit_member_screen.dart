@@ -7,8 +7,8 @@ import '../../../core/models/member.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../dashboard/providers/dashboard_provider.dart';
-import '../../attendance/providers/attendance_provider.dart';
 import '../providers/members_provider.dart';
+import '../widgets/member_actions.dart';
 
 class AddEditMemberScreen extends ConsumerStatefulWidget {
   final String? memberId;
@@ -47,6 +47,9 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
   QualificationLevel? _qualification;
   // Rounds as loaded, so a save only records a chanting update on a change.
   int? _savedRounds;
+  // Spouse link (grihastha only), and the link as loaded.
+  String? _spouseId;
+  String? _savedSpouseId;
   DateTime? _dob;
   // Defaults to today for a new devotee; overwritten with the stored
   // value when editing an existing one.
@@ -118,6 +121,8 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
             _qualYearController.text =
                 member.qualificationYear?.toString() ?? '';
             _notesController.text = member.notes ?? '';
+            _spouseId = member.spouseMemberId;
+            _savedSpouseId = member.spouseMemberId;
             _nameController.text = member.fullName;
             _phoneController.text = member.phone ?? '';
             _emailController.text = member.email ?? '';
@@ -186,6 +191,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _sectionHeader(context, 'Basic details'),
                 // Full name (required)
                 Text(
                   'Full Name *',
@@ -216,6 +222,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
                   const SizedBox(height: 8),
                   accessibleAsync.when(
                     data: (locations) => DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: _selectedLocationId,
                       decoration: const InputDecoration(
                         hintText: 'Select location',
@@ -477,12 +484,82 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
         return null;
       };
 
+  Widget _sectionHeader(BuildContext context, String text) => Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 16),
+        child: Row(
+          children: [
+            Flexible(
+              child: Text(
+                text,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: AppColors.teal,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(child: Divider()),
+          ],
+        ),
+      );
+
+  /// Picks the devotee's spouse among grihastha devotees at the same
+  /// location. Saving links both of them to each other.
+  List<Widget> _buildSpouseField(BuildContext context) {
+    final locationId = widget.isEditing ? _memberLocationId : _selectedLocationId;
+    if (locationId == null || locationId.isEmpty) {
+      return [
+        _label(context, 'Spouse'),
+        const Text('Choose a location first.'),
+        const SizedBox(height: 24),
+      ];
+    }
+    final candidatesAsync = ref.watch(
+      membersListProvider((locationId: locationId, includeInactive: true)),
+    );
+    final candidates = (candidatesAsync.value ?? const <Member>[])
+        .where((m) =>
+            m.id != widget.memberId &&
+            m.devoteeType == DevoteeType.grihastha)
+        .toList();
+    // Keep a saved spouse selectable even if they've since moved location.
+    final ids = {for (final m in candidates) m.id};
+    final value = _spouseId != null && ids.contains(_spouseId) ? _spouseId : null;
+    return [
+      _label(context, 'Spouse'),
+      DropdownButtonFormField<String?>(
+        isExpanded: true,
+        initialValue: value,
+        decoration: const InputDecoration(
+          hintText: 'Not linked',
+          prefixIcon: Icon(Icons.favorite_border),
+        ),
+        items: [
+          const DropdownMenuItem(value: null, child: Text('Not linked')),
+          for (final m in candidates)
+            DropdownMenuItem(value: m.id, child: Text(m.fullName)),
+        ],
+        onChanged: (v) => setState(() => _spouseId = v),
+      ),
+      if (candidates.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Text(
+            'Add the spouse as a grihastha devotee first, then link them here.',
+            style: TextStyle(fontSize: 12, color: AppColors.onSurfaceVariant),
+          ),
+        ),
+      const SizedBox(height: 24),
+    ];
+  }
+
   /// Type, chanting, work or study, education and notes. All optional, so
   /// an admin can add a devotee quickly and fill these in over time.
   List<Widget> _buildProfileFields(BuildContext context) {
     final working = _occupation?.isWorking ?? false;
     final student = _occupation == OccupationStatus.student;
     return [
+      _sectionHeader(context, 'Devotee type and chanting'),
       _label(context, 'Type'),
       SegmentedButton<DevoteeType>(
         segments: [
@@ -493,6 +570,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
         onSelectionChanged: (v) => setState(() => _devoteeType = v.first),
       ),
       const SizedBox(height: 24),
+      if (_devoteeType == DevoteeType.grihastha) ..._buildSpouseField(context),
 
       _label(context, 'Rounds chanted daily'),
       _field(
@@ -504,6 +582,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
       ),
       const SizedBox(height: 8),
 
+      _sectionHeader(context, 'Work or study'),
       _label(context, 'Occupation'),
       Wrap(
         spacing: 8,
@@ -538,8 +617,10 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
       ],
       const SizedBox(height: 8),
 
+      _sectionHeader(context, 'Education'),
       _label(context, 'Highest qualification completed'),
       DropdownButtonFormField<QualificationLevel?>(
+        isExpanded: true,
         initialValue: _qualification,
         decoration: const InputDecoration(
           hintText: 'Select',
@@ -560,7 +641,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
             validator: _intRange(1950, 2100, 'Year')),
       ],
 
-      _label(context, 'Notes'),
+      _sectionHeader(context, 'Notes'),
       TextFormField(
         controller: _notesController,
         maxLines: 3,
@@ -627,6 +708,13 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
         );
       }
 
+      final spouse =
+          _devoteeType == DevoteeType.grihastha ? _spouseId : null;
+      if (spouse != _savedSpouseId) {
+        await setSpouse(memberId, spouse);
+        _savedSpouseId = spouse;
+      }
+
       if (rounds != null && rounds != _savedRounds) {
         await recordRounds(memberId: memberId, rounds: rounds);
         _savedRounds = rounds;
@@ -638,17 +726,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
       // showing this member, across all locations and filters, so the
       // change is reflected immediately everywhere (Manage Boys, Mark
       // Attendance, and the super admin dashboard).
-      ref.invalidate(membersListProvider);
-      ref.invalidate(activeMembersProvider);
-      ref.invalidate(allActiveMembersProvider);
-      ref.invalidate(memberCountByLocationProvider);
-      ref.invalidate(memberSummaryProvider);
-      // The boy's own detail page and this form's loader.
-      ref.invalidate(memberDetailProvider);
-      ref.invalidate(memberByIdProvider);
-      ref.invalidate(chantingHistoryProvider);
-      // Roster changes shift each session's total member count too.
-      ref.invalidate(locationSummaryProvider);
+      invalidateMemberCaches(ref);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

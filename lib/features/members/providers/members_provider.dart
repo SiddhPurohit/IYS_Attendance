@@ -139,3 +139,83 @@ Future<void> setMemberStatus(
     throw StateError('This devotee could not be updated.');
   }
 }
+
+/// A row of the follow-up list: active devotees only, with what a follow-up
+/// call needs at a glance.
+class FollowUpEntry {
+  final String memberId;
+  final String fullName;
+  final String? phone;
+  final String locationName;
+  final DevoteeType devoteeType;
+  final int? currentRounds;
+  final OccupationStatus? occupationStatus;
+
+  const FollowUpEntry({
+    required this.memberId,
+    required this.fullName,
+    this.phone,
+    required this.locationName,
+    required this.devoteeType,
+    this.currentRounds,
+    this.occupationStatus,
+  });
+
+  factory FollowUpEntry.fromJson(Map<String, dynamic> json) => FollowUpEntry(
+        memberId: json['member_id'] as String,
+        fullName: json['full_name'] as String,
+        phone: json['phone'] as String?,
+        locationName: json['location_name'] as String,
+        devoteeType: DevoteeType.parse(json['devotee_type'] as String?),
+        currentRounds: (json['current_rounds'] as num?)?.toInt(),
+        occupationStatus:
+            OccupationStatus.parse(json['occupation_status'] as String?),
+      );
+}
+
+/// Active devotees across every location this user may see. Dormant and
+/// left devotees never appear here. RLS narrows it to the admin's centres.
+final followUpListProvider = FutureProvider<List<FollowUpEntry>>((ref) async {
+  final response = await _client
+      .from('followup_candidates')
+      .select()
+      .order('location_name')
+      .order('full_name');
+  return (response as List).map((e) => FollowUpEntry.fromJson(e)).toList();
+});
+
+/// Links two grihastha devotees as spouses, both ways, and clears any
+/// earlier link either of them had. Pass null [spouseId] to remove the link.
+Future<void> setSpouse(String memberId, String? spouseId) async {
+  final current = await _client
+      .from('members')
+      .select('spouse_member_id')
+      .eq('id', memberId)
+      .maybeSingle();
+  final oldSpouse = current?['spouse_member_id'] as String?;
+  if (oldSpouse == spouseId) return;
+
+  if (oldSpouse != null) {
+    await _client
+        .from('members')
+        .update({'spouse_member_id': null})
+        .eq('id', oldSpouse)
+        .eq('spouse_member_id', memberId);
+  }
+  if (spouseId != null) {
+    // The new spouse may have been linked to someone else; unlink that side.
+    await _client
+        .from('members')
+        .update({'spouse_member_id': null})
+        .eq('spouse_member_id', spouseId)
+        .neq('id', memberId);
+    await _client
+        .from('members')
+        .update({'spouse_member_id': memberId})
+        .eq('id', spouseId);
+  }
+  await _client
+      .from('members')
+      .update({'spouse_member_id': spouseId})
+      .eq('id', memberId);
+}

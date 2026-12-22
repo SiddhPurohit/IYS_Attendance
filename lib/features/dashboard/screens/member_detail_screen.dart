@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../../core/models/member.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../members/providers/members_provider.dart';
+import '../../../core/providers/auth_provider.dart';
+import '../../members/widgets/member_profile_sections.dart';
 import '../providers/dashboard_provider.dart';
 import '../widgets/attendance_line_chart.dart';
 import '../widgets/summary_card.dart';
@@ -19,7 +19,9 @@ class MemberDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final memberAsync = ref.watch(memberDetailProvider(memberId));
     final historyAsync = ref.watch(memberAttendanceHistoryProvider(memberId));
-    final roundsAsync = ref.watch(chantingHistoryProvider(memberId));
+    final isSuperAdmin =
+        ref.watch(currentProfileProvider).value?.isSuperAdmin ?? false;
+    final base = isSuperAdmin ? '/dashboard' : '/admin';
 
     return Scaffold(
       appBar: AppBar(
@@ -30,7 +32,7 @@ class MemberDetailScreen extends ConsumerWidget {
             tooltip: 'Edit',
             // push, not go — so closing the editor returns here rather than
             // rebuilding the stack under the Manage Boys list.
-            onPressed: () => context.push('/dashboard/members/edit/$memberId'),
+            onPressed: () => context.push('$base/members/edit/$memberId'),
           ),
         ],
         leading: IconButton(
@@ -39,7 +41,7 @@ class MemberDetailScreen extends ConsumerWidget {
             if (context.canPop()) {
               context.pop();
             } else {
-              context.go('/dashboard');
+              context.go(isSuperAdmin ? '/dashboard' : '/admin/members');
             }
           },
         ),
@@ -60,130 +62,9 @@ class MemberDetailScreen extends ConsumerWidget {
                     vertical: 20,
                   ),
                   children: [
-                    // Member Profile Card
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 28,
-                                  backgroundColor:
-                                      AppColors.saffron.withValues(alpha: 0.15),
-                                  child: Text(
-                                    member.fullName.isNotEmpty
-                                        ? member.fullName[0].toUpperCase()
-                                        : '?',
-                                    style: const TextStyle(
-                                      color: AppColors.saffronDark,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 24,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        member.fullName,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleLarge
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: member.isActive
-                                              ? AppColors.presentGreen
-                                                  .withValues(alpha: 0.12)
-                                              : Colors.grey
-                                                  .withValues(alpha: 0.12),
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                        ),
-                                        child: Text(
-                                          '${member.status.label} · '
-                                          '${member.devoteeType.label}',
-                                          style: TextStyle(
-                                            color: member.isActive
-                                                ? AppColors.presentGreen
-                                                : Colors.grey,
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Divider(height: 28),
-                            if (member.phone != null &&
-                                member.phone!.isNotEmpty) ...[
-                              _buildInfoRow(
-                                Icons.phone_outlined,
-                                'Phone',
-                                member.phone!,
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-                            if (member.email != null &&
-                                member.email!.isNotEmpty) ...[
-                              _buildInfoRow(
-                                Icons.email_outlined,
-                                'Email',
-                                member.email!,
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-                            if (member.dob != null) ...[
-                              _buildInfoRow(
-                                Icons.cake_outlined,
-                                'Birthday',
-                                DateFormat.yMMMMd().format(member.dob!),
-                              ),
-                              const SizedBox(height: 10),
-                            ],
-                            _buildInfoRow(
-                              Icons.event_available_outlined,
-                              'Joined',
-                              DateFormat.yMMMd().format(member.joinedOn),
-                            ),
-                            if (!member.isActive &&
-                                member.statusChangedOn != null) ...[
-                              const SizedBox(height: 10),
-                              _buildInfoRow(
-                                Icons.pause_circle_outline,
-                                '${member.status.label} since',
-                                [
-                                  DateFormat.yMMMd()
-                                      .format(member.statusChangedOn!),
-                                  if (member.statusNote != null)
-                                    member.statusNote!,
-                                ].join(' · '),
-                              ),
-                            ],
-                            ..._buildBackgroundRows(
-                              member,
-                              roundsAsync.value ?? const [],
-                            ),
-                          ],
-                        ),
-                      ),
+                    MemberProfileSections(
+                      member: member,
+                      routeBase: base,
                     ),
                     const SizedBox(height: 20),
 
@@ -370,93 +251,6 @@ class MemberDetailScreen extends ConsumerWidget {
     );
   }
 
-  /// Rounds, work or study, education and notes, each shown only when set.
-  List<Widget> _buildBackgroundRows(
-    Member member,
-    List<ChantingUpdate> rounds,
-  ) {
-    final rows = <(IconData, String, String)>[];
-    if (rounds.isNotEmpty) {
-      final current = rounds.first;
-      final previous = rounds.length > 1 ? rounds[1].rounds : null;
-      rows.add((
-        Icons.self_improvement_outlined,
-        'Rounds',
-        [
-          '${current.rounds} daily',
-          'since ${DateFormat.yMMMd().format(current.recordedOn)}',
-          if (previous != null) 'was $previous',
-        ].join(' · '),
-      ));
-    }
-    final occupation = member.occupationStatus;
-    if (occupation != null) {
-      final detail = occupation.isWorking
-          ? [member.jobRole, member.orgName, member.workCity]
-          : occupation == OccupationStatus.student
-              ? [
-                  member.studyCourse,
-                  if (member.studyYear != null) 'year ${member.studyYear}',
-                  member.studyInstitution,
-                ]
-              : const <String?>[];
-      rows.add((
-        occupation == OccupationStatus.student
-            ? Icons.school_outlined
-            : Icons.work_outline,
-        occupation.label,
-        detail.whereType<String>().join(', ').ifEmpty('No details yet'),
-      ));
-    }
-    final qualification = member.highestQualification;
-    if (qualification != null) {
-      rows.add((
-        Icons.workspace_premium_outlined,
-        'Education',
-        [
-          qualification.label,
-          member.qualificationField,
-          member.qualificationInstitution,
-          member.qualificationYear?.toString(),
-        ].whereType<String>().join(', '),
-      ));
-    }
-    if (member.notes != null && member.notes!.isNotEmpty) {
-      rows.add((Icons.notes_outlined, 'Notes', member.notes!));
-    }
-    return [
-      for (final (icon, label, value) in rows) ...[
-        const SizedBox(height: 10),
-        _buildInfoRow(icon, label, value),
-      ],
-    ];
-  }
-
-  Widget _buildInfoRow(IconData icon, String label, String value) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: AppColors.onSurfaceVariant),
-        const SizedBox(width: 10),
-        Text(
-          '$label: ',
-          style: TextStyle(
-            color: AppColors.onSurfaceVariant,
-            fontSize: 14,
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(
-              fontWeight: FontWeight.w500,
-              fontSize: 14,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   /// Special events this devotee was marked for — how many they turned up
   /// to, and which ones.
   Widget _buildEventsSection(
@@ -577,6 +371,3 @@ class MemberDetailScreen extends ConsumerWidget {
   }
 }
 
-extension on String {
-  String ifEmpty(String fallback) => isEmpty ? fallback : this;
-}

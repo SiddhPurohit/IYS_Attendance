@@ -10,6 +10,7 @@ import '../../features/events/screens/create_event_screen.dart';
 import '../../features/events/screens/event_detail_screen.dart';
 import '../../features/events/screens/events_list_screen.dart';
 import '../../features/members/screens/add_edit_member_screen.dart';
+import '../../features/members/screens/follow_up_screen.dart';
 import '../../features/members/screens/manage_members_screen.dart';
 import '../../features/sessions/screens/session_detail_screen.dart';
 import '../../features/sessions/screens/sessions_list_screen.dart';
@@ -81,6 +82,15 @@ final GoRouter appRouter = GoRouter(
           ],
         ),
         GoRoute(
+          path: 'member/:id',
+          builder: (context, state) =>
+              MemberDetailScreen(memberId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: 'follow-up',
+          builder: (context, state) => const FollowUpScreen(),
+        ),
+        GoRoute(
           path: 'attendance/session/:sessionId',
           builder: (context, state) => MarkAttendanceScreen(
             sessionId: state.pathParameters['sessionId']!,
@@ -141,6 +151,10 @@ final GoRouter appRouter = GoRouter(
             final memberId = state.pathParameters['id']!;
             return MemberDetailScreen(memberId: memberId);
           },
+        ),
+        GoRoute(
+          path: 'follow-up',
+          builder: (context, state) => const FollowUpScreen(),
         ),
         GoRoute(
           path: 'events',

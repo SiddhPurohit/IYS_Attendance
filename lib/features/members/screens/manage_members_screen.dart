@@ -6,9 +6,9 @@ import '../../../core/models/member.dart';
 import '../../../core/providers/auth_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/motifs.dart';
-import '../../attendance/providers/attendance_provider.dart';
 import '../../dashboard/providers/dashboard_provider.dart';
 import '../providers/members_provider.dart';
+import '../widgets/member_actions.dart';
 
 class ManageMembersScreen extends ConsumerStatefulWidget {
   const ManageMembersScreen({super.key});
@@ -24,6 +24,12 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
 
   /// Also list dormant and left devotees, so they can be made active again.
   bool _showInactive = false;
+
+  /// Narrows the list by name or phone, as typed.
+  String _query = '';
+
+  /// Null means both youth and grihastha.
+  DevoteeType? _typeFilter;
 
   @override
   Widget build(BuildContext context) {
@@ -82,6 +88,14 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
           onPressed: () => context.go(isSuperAdmin ? '/dashboard' : '/admin'),
         ),
         title: const Text('Manage Devotees'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.campaign_outlined),
+            tooltip: 'Follow-up list',
+            onPressed: () => context
+                .push('${isSuperAdmin ? '/dashboard' : '/admin'}/follow-up'),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {
@@ -136,20 +150,64 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
           ],
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FilterChip(
-                selected: _showInactive,
-                label: const Text('Show dormant and left'),
-                selectedColor: AppColors.saffron.withValues(alpha: 0.2),
-                checkmarkColor: AppColors.saffronDark,
-                onSelected: (v) => setState(() => _showInactive = v),
+            child: TextField(
+              decoration: const InputDecoration(
+                hintText: 'Search by name or phone',
+                prefixIcon: Icon(Icons.search),
+                isDense: true,
               ),
+              onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+            ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Row(
+              children: [
+                for (final t in DevoteeType.values) ...[
+                  FilterChip(
+                    selected: _typeFilter == t,
+                    label: Text(t.label),
+                    selectedColor: AppColors.saffron.withValues(alpha: 0.2),
+                    checkmarkColor: AppColors.saffronDark,
+                    onSelected: (on) =>
+                        setState(() => _typeFilter = on ? t : null),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                FilterChip(
+                  selected: _showInactive,
+                  label: const Text('Show dormant and left'),
+                  selectedColor: AppColors.saffron.withValues(alpha: 0.2),
+                  checkmarkColor: AppColors.saffronDark,
+                  onSelected: (v) => setState(() => _showInactive = v),
+                ),
+              ],
             ),
           ),
           Expanded(
             child: membersAsync.when(
-              data: (members) {
+              data: (allMembers) {
+                final digits = _query.replaceAll(RegExp(r'\D'), '');
+                final members = allMembers.where((m) {
+                  if (_typeFilter != null && m.devoteeType != _typeFilter) {
+                    return false;
+                  }
+                  if (_query.isEmpty) return true;
+                  if (m.fullName.toLowerCase().contains(_query)) return true;
+                  return digits.isNotEmpty &&
+                      (m.phone ?? '').replaceAll(RegExp(r'\D'), '').contains(digits);
+                }).toList();
+                if (members.isEmpty && allMembers.isNotEmpty) {
+                  return Center(
+                    child: Text(
+                      'No devotees match these filters',
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                    ),
+                  );
+                }
                 if (members.isEmpty) {
                   return Center(
                     child: Column(
@@ -193,6 +251,9 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
                     return Card(
                       margin: const EdgeInsets.symmetric(vertical: 4),
                       child: ListTile(
+                        onTap: () => context.push(
+                          '${isSuperAdmin ? '/dashboard' : '/admin'}/member/${member.id}',
+                        ),
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
                         leading: CircleAvatar(
@@ -217,6 +278,10 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
                           [
                             if (!member.isActive) member.status.label,
                             if (locationLabel != null) locationLabel,
+                            if (member.devoteeType == DevoteeType.grihastha)
+                              member.devoteeType.label,
+                            if (member.occupationStatus != null)
+                              member.occupationStatus!.label,
                             if (member.phone != null) member.phone!,
                           ].join(' • '),
                           style: Theme.of(context)
@@ -238,7 +303,7 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
                             PopupMenuButton<MemberStatus>(
                               tooltip: 'Change status',
                               icon: const Icon(Icons.more_vert, size: 20),
-                              onSelected: (status) => _confirmStatus(
+                              onSelected: (status) => confirmAndSetStatus(
                                 context,
                                 ref,
                                 member,
@@ -286,82 +351,5 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
         ],
       ),
     );
-  }
-
-  Future<void> _confirmStatus(
-    BuildContext context,
-    WidgetRef ref,
-    Member member,
-    MemberStatus status,
-  ) async {
-    final noteController = TextEditingController();
-    final explanation = switch (status) {
-      MemberStatus.active =>
-        '${member.fullName} will be back on the attendance list.',
-      MemberStatus.dormant =>
-        '${member.fullName} will leave the attendance and follow-up lists. '
-            'Their details and history stay, and you can make them active again.',
-      MemberStatus.left =>
-        '${member.fullName} will leave the attendance and follow-up lists. '
-            'Their details and history stay.',
-    };
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Set as ${status.label.toLowerCase()}?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(explanation),
-            if (status != MemberStatus.active) ...[
-              const SizedBox(height: 16),
-              TextField(
-                controller: noteController,
-                decoration: const InputDecoration(
-                  hintText: 'Reason (optional), e.g. moved to Pune',
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text('Set as ${status.label.toLowerCase()}'),
-          ),
-        ],
-      ),
-    );
-    final note = noteController.text.trim();
-    noteController.dispose();
-    if (confirmed != true) return;
-
-    try {
-      await setMemberStatus(
-        member.id,
-        status,
-        note: note.isEmpty ? null : note,
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error),
-      );
-      return;
-    }
-    ref.invalidate(membersListProvider);
-    ref.invalidate(memberByIdProvider);
-    ref.invalidate(memberDetailProvider);
-    ref.invalidate(activeMembersProvider);
-    ref.invalidate(allActiveMembersProvider);
-    ref.invalidate(memberCountByLocationProvider);
-    ref.invalidate(memberSummaryProvider);
-    // Roster changes shift each session's total member count too.
-    ref.invalidate(locationSummaryProvider);
   }
 }
