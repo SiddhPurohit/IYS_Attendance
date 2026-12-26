@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/providers/auth_provider.dart';
+import '../../../core/router/app_router.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/motifs.dart';
 
@@ -43,14 +44,37 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
 
     if (error != null) {
-      setState(() {
-        _loading = false;
-        _errorMessage = error;
-      });
-    } else {
-      // Router redirect will handle navigation based on role
-      context.go('/login'); // Triggers redirect
+      _showError(error);
+      return;
     }
+
+    // The home page depends on the role, so make sure it can be read before
+    // leaving. Otherwise the redirect has nowhere to go.
+    try {
+      final profile = await fetchCurrentProfile();
+      if (!mounted) return;
+      if (profile == null) {
+        await signOut();
+        if (!mounted) return;
+        _showError('Your account is not set up yet. Ask a super admin.');
+        return;
+      }
+    } catch (_) {
+      if (!mounted) return;
+      _showError(
+        'Could not load your account. Check your connection and try again.',
+      );
+      return;
+    }
+    // Router redirect will handle navigation based on role
+    context.go('/login'); // Triggers redirect
+  }
+
+  void _showError(String message) {
+    setState(() {
+      _loading = false;
+      _errorMessage = message;
+    });
   }
 
   @override

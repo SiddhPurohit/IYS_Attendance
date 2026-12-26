@@ -153,7 +153,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('8+ rounds'));
       await tester.pumpAndSettle();
-      expect(find.text('1 active devotees'), findsOneWidget);
+      expect(find.text('1 active devotee'), findsOneWidget);
       expect(find.text('Arjun'), findsOneWidget);
     });
 

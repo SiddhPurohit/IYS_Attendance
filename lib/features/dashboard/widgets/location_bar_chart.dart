@@ -5,10 +5,18 @@ import '../../../core/theme/app_theme.dart';
 
 /// Bar chart comparing average attendance across locations.
 class LocationBarChart extends StatelessWidget {
-  /// List of {locationName: String, percentage: double}
+  /// List of {locationName: String, percentage: double?}. A null percentage
+  /// means nothing has been marked there, which is not the same as 0%.
   final List<Map<String, dynamic>> data;
 
-  const LocationBarChart({super.key, required this.data});
+  /// Introduces the names of the locations with no percentage.
+  final String emptyLabel;
+
+  const LocationBarChart({
+    super.key,
+    required this.data,
+    this.emptyLabel = 'No sessions yet',
+  });
 
   static const _barColors = [
     AppColors.saffron,
@@ -19,6 +27,10 @@ class LocationBarChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final empty = [
+      for (final d in data)
+        if (d['percentage'] == null) d['locationName'] as String,
+    ];
     if (data.isEmpty) {
       return Card(
         child: Padding(
@@ -152,6 +164,15 @@ class LocationBarChart extends StatelessWidget {
                 ),
               ),
             ),
+            if (empty.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                '$emptyLabel: ${empty.join(', ')}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+              ),
+            ],
           ],
         ),
       ),

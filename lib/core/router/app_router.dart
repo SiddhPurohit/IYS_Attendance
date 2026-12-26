@@ -34,8 +34,14 @@ final GoRouter appRouter = GoRouter(
 
     // Logged in but on login page → redirect based on role
     if (isOnLogin) {
-      final profile = await _fetchProfile();
-      if (profile == null) return '/login';
+      final Map<String, dynamic>? profile;
+      try {
+        profile = await fetchCurrentProfile();
+      } catch (_) {
+        // Offline: stay on the login page, which says so and can retry.
+        return null;
+      }
+      if (profile == null) return null;
       if (profile['role'] == 'super_admin') return '/dashboard';
       return '/admin';
     }
@@ -200,8 +206,9 @@ final GoRouter appRouter = GoRouter(
   ),
 );
 
-/// Helper to fetch profile during redirect (before providers are available).
-Future<Map<String, dynamic>?> _fetchProfile() async {
+/// Fetches the signed-in user's profile row, for use before providers are
+/// available. Null when the account has no profile.
+Future<Map<String, dynamic>?> fetchCurrentProfile() async {
   final user = supabase.auth.currentUser;
   if (user == null) return null;
   return await supabase

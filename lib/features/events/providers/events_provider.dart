@@ -6,7 +6,7 @@ import '../../../core/models/event.dart';
 final _client = Supabase.instance.client;
 
 /// All events, newest first.
-final eventsListProvider = FutureProvider<List<Event>>((ref) async {
+final eventsListProvider = FutureProvider.autoDispose<List<Event>>((ref) async {
   final response =
       await _client.from('events').select().order('event_date', ascending: false);
   return (response as List).map((e) => Event.fromJson(e)).toList();
@@ -14,7 +14,7 @@ final eventsListProvider = FutureProvider<List<Event>>((ref) async {
 
 /// A single event.
 final eventByIdProvider =
-    FutureProvider.family<Event?, String>((ref, eventId) async {
+    FutureProvider.autoDispose.family<Event?, String>((ref, eventId) async {
   final response =
       await _client.from('events').select().eq('id', eventId).maybeSingle();
   if (response == null) return null;
@@ -28,7 +28,7 @@ final eventByIdProvider =
 /// absent_names), sorted by location. Counts are derived from the same rows
 /// as the names, so the two can never disagree.
 final eventSummaryProvider =
-    FutureProvider.family<List<Map<String, dynamic>>, String>(
+    FutureProvider.autoDispose.family<List<Map<String, dynamic>>, String>(
         (ref, eventId) async {
   final sessionsRes = await _client
       .from('sessions')
@@ -77,8 +77,8 @@ final eventSummaryProvider =
   return rows;
 });
 
-/// Creates an event plus one session per location, so every location can
-/// mark attendance for it. Super admin only — RLS rejects anyone else.
+/// Creates an event plus one session per centre, so every centre can mark
+/// attendance for it. Groups never have sessions, so they are left out. Super admin only — RLS rejects anyone else.
 Future<void> createEvent({
   required String title,
   required DateTime date,
@@ -98,19 +98,27 @@ Future<void> createEvent({
       .select()
       .single();
 
-  final locations = await _client.from('locations').select('id');
+  try {
+    final locations =
+        await _client.from('locations').select('id').eq('kind', 'centre');
 
-  await _client.from('sessions').insert(
-        (locations as List)
-            .map((loc) => {
-                  'location_id': loc['id'],
-                  'session_date': dateStr,
-                  'notes': title,
-                  'created_by': userId,
-                  'event_id': event['id'],
-                })
-            .toList(),
-      );
+    await _client.from('sessions').insert(
+          (locations as List)
+              .map((loc) => {
+                    'location_id': loc['id'],
+                    'session_date': dateStr,
+                    'notes': title,
+                    'created_by': userId,
+                    'event_id': event['id'],
+                  })
+              .toList(),
+        );
+  } catch (_) {
+    // An event without sessions can't be marked anywhere, so don't leave one
+    // behind for the retry to duplicate.
+    await _client.from('events').delete().eq('id', event['id']);
+    rethrow;
+  }
 }
 
 /// Deletes an event, the per-location sessions it created and all of their

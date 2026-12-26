@@ -4,7 +4,7 @@ class Session {
   final String locationId;
   final DateTime sessionDate;
   final String? notes;
-  final String createdBy;
+  final String? createdBy;
   final DateTime createdAt;
 
   const Session({
@@ -12,7 +12,7 @@ class Session {
     required this.locationId,
     required this.sessionDate,
     this.notes,
-    required this.createdBy,
+    this.createdBy,
     required this.createdAt,
   });
 
@@ -22,7 +22,7 @@ class Session {
       locationId: json['location_id'] as String,
       sessionDate: DateTime.parse(json['session_date'] as String),
       notes: json['notes'] as String?,
-      createdBy: json['created_by'] as String,
+      createdBy: json['created_by'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
     );
   }

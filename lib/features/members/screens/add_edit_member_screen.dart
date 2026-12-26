@@ -55,6 +55,11 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
   // value when editing an existing one.
   DateTime _joinedOn = DateTime.now();
   bool _saving = false;
+  bool _dobMissing = false;
+  final _dobKey = GlobalKey();
+  // Set once a new devotee is stored, so that trying again after a later step
+  // failed (spouse or rounds) finishes the same devotee, not a second one.
+  String? _addedId;
   bool _loaded = false;
   late String? _selectedLocationId = widget.initialLocationId;
   // The member's actual location when editing — the location dropdown is
@@ -172,7 +177,8 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
         accessible.length == 1) {
       _selectedLocationId = accessible.first.id;
     }
-    final showLocationPicker = !widget.isEditing && accessible.length > 1;
+    final showLocationPicker =
+        !widget.isEditing && _addedId == null && accessible.length > 1;
 
     return Scaffold(
       appBar: AppBar(
@@ -259,11 +265,12 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
                 ),
                 const SizedBox(height: 8),
                 InkWell(
+                  key: _dobKey,
                   onTap: () async {
                     final picked = await showDatePicker(
                       context: context,
                       initialDate: _dob ?? DateTime(2005),
-                      firstDate: DateTime(1990),
+                      firstDate: DateTime(1920),
                       lastDate: DateTime.now(),
                       builder: (context, child) {
                         return Theme(
@@ -278,13 +285,18 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
                       },
                     );
                     if (picked != null) {
-                      setState(() => _dob = picked);
+                      setState(() {
+                        _dob = picked;
+                        _dobMissing = false;
+                      });
                     }
                   },
                   child: InputDecorator(
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.cake_outlined),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.cake_outlined),
                       hintText: 'Select date of birth',
+                      errorText:
+                          _dobMissing ? 'Date of birth is required' : null,
                     ),
                     child: Text(
                       _dob != null
@@ -307,7 +319,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Sessions before this date are not counted in his attendance.',
+                  'Sessions before this date are not counted in their attendance.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppColors.onSurfaceVariant,
                       ),
@@ -318,7 +330,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
                     final picked = await showDatePicker(
                       context: context,
                       initialDate: _joinedOn,
-                      firstDate: DateTime(2020),
+                      firstDate: DateTime(1970),
                       lastDate: DateTime.now(),
                       builder: (context, child) {
                         return Theme(
@@ -578,7 +590,13 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
         'e.g. 16',
         icon: Icons.self_improvement_outlined,
         number: true,
-        validator: _intRange(0, 64, 'Rounds'),
+        validator: (v) {
+          // Rounds are a history, so the last entry can't be blanked out.
+          if (_savedRounds != null && (v == null || v.trim().isEmpty)) {
+            return 'Enter 0 if they have stopped chanting';
+          }
+          return _intRange(0, 64, 'Rounds')(v);
+        },
       ),
       const SizedBox(height: 8),
 
@@ -651,11 +669,26 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_dob == null) {
+    final invalid = _formKey.currentState!.validateGranularly();
+    setState(() => _dobMissing = _dob == null);
+    if (invalid.isNotEmpty || _dobMissing) {
+      // The Save button is far below most fields, so bring the first problem
+      // into view. Name is the only field above the date of birth that can
+      // be wrong together with it.
+      final nameMissing = _nameController.text.trim().isEmpty;
+      final target = _dobMissing && !nameMissing
+          ? _dobKey.currentContext
+          : invalid.first.context;
+      if (target != null) {
+        Scrollable.ensureVisible(
+          target,
+          alignment: 0.2,
+          duration: const Duration(milliseconds: 300),
+        );
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Date of birth is required'),
+          content: Text('Please check the highlighted fields'),
           backgroundColor: AppColors.error,
         ),
       );
@@ -677,10 +710,11 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
       final rounds = int.tryParse(_roundsController.text.trim());
       String memberId;
 
-      if (widget.isEditing) {
-        memberId = widget.memberId!;
+      final existingId = widget.memberId ?? _addedId;
+      if (existingId != null) {
+        memberId = existingId;
         await updateMember(
-          memberId: widget.memberId!,
+          memberId: existingId,
           fullName: _nameController.text.trim(),
           dob: _dob,
           phone: _phoneController.text.trim().isEmpty
@@ -706,6 +740,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
           joinedOn: _joinedOn,
           profile: profile,
         );
+        _addedId = memberId;
       }
 
       final spouse =
@@ -742,9 +777,15 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
       _leave(ref.read(currentProfileProvider).value?.isSuperAdmin ?? false);
     } catch (e) {
       if (!mounted) return;
+      if (_addedId != null) invalidateMemberCaches(ref);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: $e'),
+          content: Text(
+            _addedId == null
+                ? 'Error: $e'
+                : 'The devotee was added, but not every detail was saved. '
+                    'Tap Add Devotee to finish. ($e)',
+          ),
           backgroundColor: AppColors.error,
         ),
       );

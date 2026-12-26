@@ -31,9 +31,12 @@ List<String> _splitKey(String key) =>
 /// Members who joined later are excluded so that a session predating them is
 /// never marked against them, which would otherwise skew their percentage.
 ///
+/// Like the marks below, this is refetched each time the marking screen opens:
+/// saving against an old copy would undo what someone else has saved since.
+///
 /// [params.locationIds] must come from [locationKey].
 final activeMembersProvider =
-    FutureProvider.family<List<Member>, ({String locationIds, String date})>(
+    FutureProvider.autoDispose.family<List<Member>, ({String locationIds, String date})>(
         (ref, params) async {
   final ids = _splitKey(params.locationIds);
   if (ids.isEmpty) return const [];
@@ -44,7 +47,7 @@ final activeMembersProvider =
       .inFilter('location_id', ids)
       .eq('status', 'active')
       .lte('joined_on', params.date)
-      .order('full_name');
+      .order('full_name', ascending: true);
 
   return (response as List).map((e) => Member.fromJson(e)).toList();
 });
@@ -57,7 +60,7 @@ final activeMembersProvider =
 /// to present" and "load what was saved before".
 ///
 /// [params.locationIds] must come from [locationKey].
-final existingAttendanceForDateProvider = FutureProvider.family<Map<String, bool>,
+final existingAttendanceForDateProvider = FutureProvider.autoDispose.family<Map<String, bool>,
     ({String locationIds, String date})>((ref, params) async {
   final ids = _splitKey(params.locationIds);
   if (ids.isEmpty) return const {};
@@ -88,7 +91,7 @@ final existingAttendanceForDateProvider = FutureProvider.family<Map<String, bool
 /// Fetches existing attendance records for a session.
 /// Returns a Map of memberId → present.
 final existingAttendanceProvider =
-    FutureProvider.family<Map<String, bool>, String>(
+    FutureProvider.autoDispose.family<Map<String, bool>, String>(
         (ref, sessionId) async {
   final response = await _client
       .from('attendance')
@@ -135,11 +138,13 @@ Future<Session> _getOrCreateSession({
 
 /// Saves attendance against an existing session — used when marking or
 /// editing a specific session, including event sessions.
-/// [attendanceMap] is memberId → present.
+/// [attendanceMap] is memberId → present, and only needs the marks that
+/// changed. Devotees left out of it keep the mark they have.
 Future<void> saveAttendanceForSession({
   required String sessionId,
   required Map<String, bool> attendanceMap,
 }) async {
+  if (attendanceMap.isEmpty) return;
   final userId = _client.auth.currentUser!.id;
 
   final rows = attendanceMap.entries.map((e) => {
@@ -167,6 +172,9 @@ Future<void> saveAttendanceForSession({
 /// locations, so a member can never land on another location's session.
 /// A selected location with no eligible members gets no session at all,
 /// consistent with sessions only existing once something is marked.
+///
+/// [attendanceMap] only needs the marks that changed; a devotee missing from
+/// it is left as they are, never written as absent.
 Future<void> saveAttendanceAcrossLocations({
   required String date,
   required List<Member> members,
@@ -174,6 +182,7 @@ Future<void> saveAttendanceAcrossLocations({
 }) async {
   final byLocation = <String, List<Member>>{};
   for (final member in members) {
+    if (!attendanceMap.containsKey(member.id)) continue;
     (byLocation[member.locationId] ??= []).add(member);
   }
 
@@ -184,7 +193,7 @@ Future<void> saveAttendanceAcrossLocations({
       sessionId: session.id,
       attendanceMap: {
         for (final member in entry.value)
-          member.id: attendanceMap[member.id] ?? false,
+          member.id: attendanceMap[member.id]!,
       },
     );
   }

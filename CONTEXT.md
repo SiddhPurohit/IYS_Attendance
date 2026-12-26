@@ -624,3 +624,26 @@ Apply it together with the app build that reads `status`: it drops
   out of attendance marking (`programCentresProvider`).
 - Views `member_overview` (member + location + current rounds) and
   `followup_candidates` (active only).
+
+## Attendance fixes (Dec 2026)
+
+Migration: [`supabase/attendance_fixes.sql`](supabase/attendance_fixes.sql).
+The app works with or without it; the first and third points below need it.
+Where the sections above differ, go by this one.
+
+- **Percentages count marks, not sessions.** The two summary views and the
+  sheet export count only sessions where the devotee has an `attendance` row
+  (and that fall on or after `joined_on`). Time spent dormant, or sessions
+  that predate a devotee's record, no longer count as absences.
+- **No sessions is not 0%.** Devotees and locations with nothing marked are
+  left out of the dashboard average and shown as "No sessions".
+- **Deletes are super admin only.** Restrictive policies on `sessions` and
+  `attendance` block deletes by location admins, who can still read, mark
+  and edit.
+- **Marking.** Rosters and marks are refetched each time the screen opens,
+  and a save writes only the marks that changed. In a session that is
+  already marked, a devotee without a mark starts absent.
+- **Ordering.** The Dart client's `.order()` sorts descending by default, so
+  always pass `ascending:`.
+- **Lists of marks.** Supabase returns at most 1,000 rows per request. Embed
+  `attendance(...)` in the parent row rather than fetching all marks at once.

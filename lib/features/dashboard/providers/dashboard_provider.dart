@@ -14,7 +14,7 @@ final _client = Supabase.instance.client;
 /// [accessibleLocationsProvider] for anything the user is allowed to act on.
 final allLocationsProvider = FutureProvider<List<Location>>((ref) async {
   final response =
-      await _client.from('locations').select().order('name');
+      await _client.from('locations').select().order('name', ascending: true);
   return (response as List).map((e) => Location.fromJson(e)).toList();
 });
 
@@ -63,14 +63,14 @@ final locationNameProvider =
 
 /// Fetches data from attendance_summary_by_location view.
 final locationSummaryProvider =
-    FutureProvider<List<Map<String, dynamic>>>((ref) async {
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
   final response =
       await _client.from('attendance_summary_by_location').select();
   return List<Map<String, dynamic>>.from(response);
 });
 
 /// Fetches data from attendance_summary_by_member view, optionally filtered.
-final memberSummaryProvider = FutureProvider.family<List<Map<String, dynamic>>,
+final memberSummaryProvider = FutureProvider.autoDispose.family<List<Map<String, dynamic>>,
     String?>((ref, locationId) async {
   // The view exposes location_name itself, so no embedded join is needed.
   var query = _client.from('attendance_summary_by_member').select(
@@ -80,23 +80,23 @@ final memberSummaryProvider = FutureProvider.family<List<Map<String, dynamic>>,
   if (locationId != null && locationId.isNotEmpty) {
     query = query.eq('location_id', locationId);
   }
-  final response = await query.order('full_name');
+  final response = await query.order('full_name', ascending: true);
   return List<Map<String, dynamic>>.from(response);
 });
 
 /// Fetches all active members across all locations (for super admin summary).
-final allActiveMembersProvider = FutureProvider<List<Member>>((ref) async {
+final allActiveMembersProvider = FutureProvider.autoDispose<List<Member>>((ref) async {
   final response = await _client
       .from('members')
       .select()
       .eq('status', 'active')
-      .order('full_name');
+      .order('full_name', ascending: true);
   return (response as List).map((e) => Member.fromJson(e)).toList();
 });
 
 /// Fetches active member count per location.
 final memberCountByLocationProvider =
-    FutureProvider<Map<String, int>>((ref) async {
+    FutureProvider.autoDispose<Map<String, int>>((ref) async {
   final members = await ref.watch(allActiveMembersProvider.future);
   final counts = <String, int>{};
   for (final m in members) {
@@ -105,8 +105,8 @@ final memberCountByLocationProvider =
   return counts;
 });
 
-/// Fetches a single member's full attendance history.
-final memberAttendanceHistoryProvider = FutureProvider.family<
+/// Fetches a single member's full attendance history, oldest session first.
+final memberAttendanceHistoryProvider = FutureProvider.autoDispose.family<
     List<Map<String, dynamic>>, String>((ref, memberId) async {
   final response = await _client
       .from('attendance')
@@ -114,14 +114,18 @@ final memberAttendanceHistoryProvider = FutureProvider.family<
         '*, sessions:session_id('
         'session_date, location_id, event_id, events(title))',
       )
-      .eq('member_id', memberId)
-      .order('marked_at');
-  return List<Map<String, dynamic>>.from(response);
+      .eq('member_id', memberId);
+  // By session date, not by when it was marked: past sessions are often
+  // entered later, and the running percentage depends on the order.
+  String day(Map<String, dynamic> row) =>
+      (row['sessions'] as Map?)?['session_date'] as String? ?? '';
+  return List<Map<String, dynamic>>.from(response)
+    ..sort((a, b) => day(a).compareTo(day(b)));
 });
 
 /// Fetches member details by ID.
 final memberDetailProvider =
-    FutureProvider.family<Member?, String>((ref, memberId) async {
+    FutureProvider.autoDispose.family<Member?, String>((ref, memberId) async {
   final response = await _client
       .from('members')
       .select()

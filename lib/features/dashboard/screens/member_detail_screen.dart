@@ -107,7 +107,9 @@ class MemberDetailScreen extends ConsumerWidget {
                                 Expanded(
                                   child: SummaryCard(
                                     title: 'Percentage',
-                                    value: '${pct.toStringAsFixed(0)}%',
+                                    value: total == 0
+                                        ? '–'
+                                        : '${pct.toStringAsFixed(0)}%',
                                     icon: Icons.percent,
                                     accentColor: pct >= 75
                                         ? AppColors.presentGreen

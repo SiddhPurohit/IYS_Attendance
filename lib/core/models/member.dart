@@ -75,7 +75,7 @@ class Member {
   final String? phone;
   final String? email;
   final String locationId;
-  final String createdBy;
+  final String? createdBy;
   final DateTime createdAt;
 
   /// The day this devotee started attending. Sessions before it do not
@@ -109,7 +109,7 @@ class Member {
     this.phone,
     this.email,
     required this.locationId,
-    required this.createdBy,
+    this.createdBy,
     required this.createdAt,
     required this.joinedOn,
     this.devoteeType = DevoteeType.youth,
@@ -144,7 +144,7 @@ class Member {
       phone: json['phone'] as String?,
       email: json['email'] as String?,
       locationId: json['location_id'] as String,
-      createdBy: json['created_by'] as String,
+      createdBy: json['created_by'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
       joinedOn: DateTime.parse(json['joined_on'] as String),
       devoteeType: DevoteeType.parse(json['devotee_type'] as String?),

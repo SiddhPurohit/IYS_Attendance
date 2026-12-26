@@ -129,12 +129,14 @@ class _AdminHomeContent extends ConsumerWidget {
                               color: Colors.white,
                             ),
                             const SizedBox(width: 4),
-                            Text(
-                              locationName,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
+                            Flexible(
+                              child: Text(
+                                locationName,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                           ],

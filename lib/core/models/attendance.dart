@@ -4,7 +4,7 @@ class Attendance {
   final String sessionId;
   final String memberId;
   final bool present;
-  final String markedBy;
+  final String? markedBy;
   final DateTime? markedAt;
 
   const Attendance({
@@ -12,7 +12,7 @@ class Attendance {
     required this.sessionId,
     required this.memberId,
     required this.present,
-    required this.markedBy,
+    this.markedBy,
     this.markedAt,
   });
 
@@ -22,7 +22,7 @@ class Attendance {
       sessionId: json['session_id'] as String,
       memberId: json['member_id'] as String,
       present: json['present'] as bool? ?? false,
-      markedBy: json['marked_by'] as String,
+      markedBy: json['marked_by'] as String?,
       markedAt: json['marked_at'] != null
           ? DateTime.parse(json['marked_at'] as String)
           : null,

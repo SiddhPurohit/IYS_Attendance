@@ -199,7 +199,7 @@ class EventDetailScreen extends ConsumerWidget {
       final marked = (r['total_marked'] as num?)?.toInt() ?? 0;
       return {
         'locationName': r['location_name'] as String? ?? '',
-        'percentage': marked == 0 ? 0.0 : (present / marked) * 100,
+        'percentage': marked == 0 ? null : (present / marked) * 100,
       };
     }).toList();
 
@@ -229,7 +229,7 @@ class EventDetailScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         if (totalMarked > 0) ...[
-          LocationBarChart(data: barData),
+          LocationBarChart(data: barData, emptyLabel: 'Not marked yet'),
           const SizedBox(height: 24),
         ],
         Text(

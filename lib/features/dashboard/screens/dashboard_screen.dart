@@ -23,9 +23,37 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   String? _selectedLocationId; // null = all locations
   String _searchQuery = '';
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
+  final _searchKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _searchFocus.addListener(_showSearchResults);
+  }
+
+  /// Moves the search field to the top once the keyboard is up, so the
+  /// results below it aren't hidden behind the keyboard.
+  Future<void> _showSearchResults() async {
+    setState(() {});
+    if (!_searchFocus.hasFocus) return;
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    final field = _searchKey.currentContext;
+    if (!mounted || field == null || !field.mounted) return;
+    await Scrollable.ensureVisible(
+      field,
+      duration: const Duration(milliseconds: 200),
+    );
+  }
+
+  bool _matchesSearch(Map<String, dynamic> member) =>
+      (member['full_name'] as String? ?? '').toLowerCase().contains(
+        _searchQuery.toLowerCase(),
+      );
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -33,9 +61,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final locationsAsync = ref.watch(allLocationsProvider);
+    final centresAsync = ref.watch(programCentresProvider);
     final locationSummariesAsync = ref.watch(locationSummaryProvider);
-    final memberSummariesAsync =
-        ref.watch(memberSummaryProvider(_selectedLocationId));
+    final memberSummariesAsync = ref.watch(
+      memberSummaryProvider(_selectedLocationId),
+    );
     final memberCountsAsync = ref.watch(memberCountByLocationProvider);
 
     return Scaffold(
@@ -87,314 +117,341 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1000),
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-              children: [
-                // Header greeting
-                SacredHeader(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Center(child: LotusIcon.light(size: 32)),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Hare Krishna',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineMedium
-                                  ?.copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Overview & Attendance Analytics',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                    color:
-                                        Colors.white.withValues(alpha: 0.9),
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+            child: RefreshIndicator(
+              onRefresh: () async {
+                ref.invalidate(locationSummaryProvider);
+                ref.invalidate(memberSummaryProvider);
+                ref.invalidate(allActiveMembersProvider);
+                await ref.read(
+                  memberSummaryProvider(_selectedLocationId).future,
+                );
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 20,
                 ),
-                const SizedBox(height: 22),
-
-                // Quick actions
-                _buildQuickActions(context),
-                const SizedBox(height: 24),
-
-                // Location selector chips
-                locationsAsync.when(
-                  data: (locations) => SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
+                children: [
+                  // Header greeting
+                  SacredHeader(
                     child: Row(
                       children: [
-                        FilterChip(
-                          selected: _selectedLocationId == null,
-                          label: const Text('All Locations'),
-                          selectedColor: AppColors.saffron.withValues(alpha: 0.2),
-                          checkmarkColor: AppColors.saffronDark,
-                          onSelected: (_) {
-                            setState(() => _selectedLocationId = null);
-                          },
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Center(child: LotusIcon.light(size: 32)),
                         ),
-                        const SizedBox(width: 8),
-                        ...locations.map((loc) {
-                          final isSelected = _selectedLocationId == loc.id;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: FilterChip(
-                              selected: isSelected,
-                              label: Text(loc.name),
-                              selectedColor:
-                                  AppColors.saffron.withValues(alpha: 0.2),
-                              checkmarkColor: AppColors.saffronDark,
-                              onSelected: (_) {
-                                setState(() => _selectedLocationId = loc.id);
-                              },
-                            ),
-                          );
-                        }),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Hare Krishna',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium
+                                    ?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Overview & Attendance Analytics',
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.9,
+                                      ),
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                  loading: () => const SizedBox(
-                    height: 40,
-                    child: Center(child: LinearProgressIndicator()),
+                  const SizedBox(height: 22),
+
+                  // Quick actions
+                  _buildQuickActions(context),
+                  const SizedBox(height: 24),
+
+                  // Location selector chips
+                  locationsAsync.when(
+                    data: (locations) => SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          FilterChip(
+                            selected: _selectedLocationId == null,
+                            label: const Text('All Locations'),
+                            selectedColor: AppColors.saffron.withValues(
+                              alpha: 0.2,
+                            ),
+                            checkmarkColor: AppColors.saffronDark,
+                            onSelected: (_) {
+                              setState(() => _selectedLocationId = null);
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          ...locations.map((loc) {
+                            final isSelected = _selectedLocationId == loc.id;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: FilterChip(
+                                selected: isSelected,
+                                label: Text(loc.name),
+                                selectedColor: AppColors.saffron.withValues(
+                                  alpha: 0.2,
+                                ),
+                                checkmarkColor: AppColors.saffronDark,
+                                onSelected: (_) {
+                                  setState(() => _selectedLocationId = loc.id);
+                                },
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                    loading: () => const SizedBox(
+                      height: 40,
+                      child: Center(child: LinearProgressIndicator()),
+                    ),
+                    error: (e, _) => Text('Error loading locations: $e'),
                   ),
-                  error: (e, _) => Text('Error loading locations: $e'),
-                ),
-                const SizedBox(height: 20),
+                  const SizedBox(height: 20),
 
-                // Summary cards row
-                _buildSummaryCards(
-                  locationSummariesAsync,
-                  memberSummariesAsync,
-                  memberCountsAsync,
-                ),
-                const SizedBox(height: 24),
-
-                // Location comparison bar chart (shown when "All Locations" is selected)
-                if (_selectedLocationId == null) ...[
-                  _buildLocationComparisonChart(
-                    locationsAsync,
+                  // Summary cards row
+                  _buildSummaryCards(
                     locationSummariesAsync,
+                    memberSummariesAsync,
+                    memberCountsAsync,
                   ),
                   const SizedBox(height: 24),
-                ],
 
-                // Line chart of weekly attendance
-                _buildLineChart(locationSummariesAsync),
-                const SizedBox(height: 28),
-
-                // Members drill-down section header
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Devotee Attendance',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                  // Location comparison bar chart (shown when "All Locations" is selected)
+                  if (_selectedLocationId == null) ...[
+                    _buildLocationComparisonChart(
+                      centresAsync,
+                      locationSummariesAsync,
                     ),
-                    memberSummariesAsync.when(
-                      data: (members) => Text(
-                        '${members.length} devotees',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.onSurfaceVariant,
-                            ),
-                      ),
-                      loading: () => const SizedBox.shrink(),
-                      error: (_, __) => const SizedBox.shrink(),
-                    ),
+                    const SizedBox(height: 24),
                   ],
-                ),
-                const SizedBox(height: 12),
 
-                // Search field
-                TextField(
-                  controller: _searchController,
-                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
-                  decoration: InputDecoration(
-                    hintText: 'Search devotee by name...',
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    suffixIcon: _searchQuery.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                          )
-                        : null,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                  // Line chart of weekly attendance
+                  _buildLineChart(locationSummariesAsync),
+                  const SizedBox(height: 28),
+
+                  // Members drill-down section header
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Devotee Attendance',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      memberSummariesAsync.when(
+                        data: (members) {
+                          final count = members.where(_matchesSearch).length;
+                          return Text(
+                            '$count ${count == 1 ? 'devotee' : 'devotees'}',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: AppColors.onSurfaceVariant),
+                          );
+                        },
+                        loading: () => const SizedBox.shrink(),
+                        error: (_, __) => const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Search field
+                  TextField(
+                    key: _searchKey,
+                    controller: _searchController,
+                    focusNode: _searchFocus,
+                    onChanged: (val) =>
+                        setState(() => _searchQuery = val.trim()),
+                    decoration: InputDecoration(
+                      hintText: 'Search devotee by name...',
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            )
+                          : null,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-                // Member list
-                memberSummariesAsync.when(
-                  data: (members) {
-                    final filtered = members.where((m) {
-                      if (_searchQuery.isEmpty) return true;
-                      final name = (m['full_name'] as String? ?? '').toLowerCase();
-                      return name.contains(_searchQuery.toLowerCase());
-                    }).toList();
+                  // Member list
+                  memberSummariesAsync.when(
+                    data: (members) {
+                      final filtered = members.where(_matchesSearch).toList();
 
-                    if (filtered.isEmpty) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 32),
-                        child: Center(
-                          child: Text(
-                            _searchQuery.isEmpty
-                                ? 'No devotees found.'
-                                : 'No devotees matching "$_searchQuery"',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(color: AppColors.onSurfaceVariant),
-                          ),
-                        ),
-                      );
-                    }
-
-                    return ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (context, idx) {
-                        final member = filtered[idx];
-                        final memberId = member['member_id'] as String? ??
-                            member['id'] as String? ??
-                            '';
-                        final name =
-                            member['full_name'] as String? ?? 'Unnamed';
-                        final locationName =
-                            member['location_name'] as String? ?? '';
-                        final totalSessions =
-                            member['total_sessions'] as int? ?? 0;
-                        final attendedSessions =
-                            member['attended_sessions'] as int? ?? 0;
-                        final percentage = (member['attendance_percentage']
-                                    as num?)
-                                ?.toDouble() ??
-                            (totalSessions > 0
-                                ? (attendedSessions / totalSessions) * 100
-                                : 0.0);
-
-                        final badgeColor = percentage >= 75
-                            ? AppColors.presentGreen
-                            : percentage >= 50
-                                ? AppColors.saffron
-                                : AppColors.absentRed;
-
-                        return Card(
-                          margin: EdgeInsets.zero,
-                          elevation: 1,
-                          child: ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 4,
+                      if (filtered.isEmpty) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 32),
+                          child: Center(
+                            child: Text(
+                              _searchQuery.isEmpty
+                                  ? 'No devotees found.'
+                                  : 'No devotees matching "$_searchQuery"',
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: AppColors.onSurfaceVariant),
                             ),
-                            title: Text(
-                              name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: Text(
-                              _selectedLocationId == null &&
-                                      locationName.isNotEmpty
-                                  ? '$locationName • $attendedSessions/$totalSessions sessions'
-                                  : '$attendedSessions/$totalSessions sessions',
-                              style: TextStyle(
-                                color: AppColors.onSurfaceVariant,
-                                fontSize: 13,
-                              ),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: badgeColor.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color: badgeColor.withValues(alpha: 0.4),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '${percentage.toStringAsFixed(0)}%',
-                                    style: TextStyle(
-                                      color: badgeColor,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                const Icon(
-                                  Icons.chevron_right,
-                                  color: Colors.grey,
-                                  size: 20,
-                                ),
-                              ],
-                            ),
-                            onTap: () {
-                              if (memberId.isNotEmpty) {
-                                context.go('/dashboard/member/$memberId');
-                              }
-                            },
                           ),
                         );
-                      },
-                    );
-                  },
-                  loading: () => const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(32),
-                      child: CircularProgressIndicator(),
+                      }
+
+                      return ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 8),
+                        itemBuilder: (context, idx) {
+                          final member = filtered[idx];
+                          final memberId =
+                              member['member_id'] as String? ??
+                              member['id'] as String? ??
+                              '';
+                          final name =
+                              member['full_name'] as String? ?? 'Unnamed';
+                          final locationName =
+                              member['location_name'] as String? ?? '';
+                          final totalSessions =
+                              member['total_sessions'] as int? ?? 0;
+                          final attendedSessions =
+                              member['attended_sessions'] as int? ?? 0;
+                          final percentage =
+                              (member['attendance_percentage'] as num?)
+                                  ?.toDouble() ??
+                              (totalSessions > 0
+                                  ? (attendedSessions / totalSessions) * 100
+                                  : 0.0);
+
+                          final badgeColor = totalSessions == 0
+                              ? AppColors.onSurfaceVariant
+                              : percentage >= 75
+                              ? AppColors.presentGreen
+                              : percentage >= 50
+                              ? AppColors.saffron
+                              : AppColors.absentRed;
+
+                          return Card(
+                            margin: EdgeInsets.zero,
+                            elevation: 1,
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 4,
+                              ),
+                              title: Text(
+                                name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                _selectedLocationId == null &&
+                                        locationName.isNotEmpty
+                                    ? '$locationName • $attendedSessions/$totalSessions sessions'
+                                    : '$attendedSessions/$totalSessions sessions',
+                                style: TextStyle(
+                                  color: AppColors.onSurfaceVariant,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: badgeColor.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: badgeColor.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      totalSessions == 0
+                                          ? 'No sessions'
+                                          : '${percentage.toStringAsFixed(0)}%',
+                                      style: TextStyle(
+                                        color: badgeColor,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Icon(
+                                    Icons.chevron_right,
+                                    color: Colors.grey,
+                                    size: 20,
+                                  ),
+                                ],
+                              ),
+                              onTap: () {
+                                if (memberId.isNotEmpty) {
+                                  context.go('/dashboard/member/$memberId');
+                                }
+                              },
+                            ),
+                          );
+                        },
+                      );
+                    },
+                    loading: () => const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(32),
+                        child: CircularProgressIndicator(),
+                      ),
+                    ),
+                    error: (e, _) => Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text('Error: $e'),
+                      ),
                     ),
                   ),
-                  error: (e, _) => Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text('Error: $e'),
-                    ),
+                  // Room to scroll the search field to the top even when only a
+                  // few devotees match.
+                  SizedBox(
+                    height: _searchFocus.hasFocus
+                        ? MediaQuery.sizeOf(context).height * 0.6
+                        : 32,
                   ),
-                ),
-                const SizedBox(height: 32),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -460,38 +517,42 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Future<void> _pickLocationAndMarkAttendance(BuildContext context) async {
-    final locations = await ref.read(allLocationsProvider.future);
+    final locations = await ref.read(programCentresProvider.future);
     if (!context.mounted) return;
 
     final selected = await showModalBottomSheet<Location>(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (context) {
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 12),
-              Text(
-                'Mark Attendance For',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              ...locations.map(
-                (loc) => ListTile(
-                  leading: const Icon(Icons.location_on_outlined,
-                      color: AppColors.saffron),
-                  title: Text(loc.name),
-                  onTap: () => Navigator.pop(context, loc),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 12),
+                Text(
+                  'Mark Attendance For',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-            ],
+                const SizedBox(height: 8),
+                ...locations.map(
+                  (loc) => ListTile(
+                    leading: const Icon(
+                      Icons.location_on_outlined,
+                      color: AppColors.saffron,
+                    ),
+                    title: Text(loc.name),
+                    onTap: () => Navigator.pop(context, loc),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         );
       },
@@ -511,13 +572,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return memberSummariesAsync.when(
       data: (members) {
         final totalMembers = members.length;
+        // Devotees who haven't had a session yet have no attendance to
+        // average; counting them as 0% would drag everyone down.
+        final counted = members
+            .where((m) => ((m['total_sessions'] as num?) ?? 0) > 0)
+            .toList();
         double avgPct = 0;
-        if (members.isNotEmpty) {
-          final sum = members.fold<double>(0.0, (prev, m) {
+        if (counted.isNotEmpty) {
+          final sum = counted.fold<double>(0.0, (prev, m) {
             final pct = (m['attendance_percentage'] as num?)?.toDouble() ?? 0.0;
             return prev + pct;
           });
-          avgPct = sum / members.length;
+          avgPct = sum / counted.length;
         }
 
         return LayoutBuilder(
@@ -532,32 +598,38 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
               SummaryCard(
                 title: 'Avg Attendance',
-                value: '${avgPct.toStringAsFixed(0)}%',
+                value: counted.isEmpty ? '–' : '${avgPct.toStringAsFixed(0)}%',
                 icon: Icons.trending_up,
                 accentColor: avgPct >= 75
                     ? AppColors.presentGreen
                     : avgPct >= 50
-                        ? AppColors.saffron
-                        : AppColors.absentRed,
+                    ? AppColors.saffron
+                    : AppColors.absentRed,
               ),
             ];
 
             if (isWide) {
               return Row(
                 children: children
-                    .map((w) => Expanded(child: Padding(
+                    .map(
+                      (w) => Expanded(
+                        child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: w,
-                        )))
+                        ),
+                      ),
+                    )
                     .toList(),
               );
             } else {
               return Column(
                 children: children
-                    .map((w) => Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: w,
-                        ))
+                    .map(
+                      (w) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: w,
+                      ),
+                    )
                     .toList(),
               );
             }
@@ -598,13 +670,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           );
         }
 
-        final lineData = byDate.entries.map((entry) {
+        final lineData = byDate.entries.where((e) => e.value.total > 0).map((
+          entry,
+        ) {
           final counts = entry.value;
           return {
             'date': DateTime.tryParse(entry.key) ?? DateTime.now(),
-            'percentage': counts.total == 0
-                ? 0.0
-                : (counts.present / counts.total) * 100,
+            'percentage': (counts.present / counts.total) * 100,
           };
         }).toList();
 
@@ -632,7 +704,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         data: (summaries) {
           // Weighted across all sessions (total present / total expected),
           // matching how the trend line is computed.
-          final totalsByLocation = <String, ({String name, int present, int total})>{};
+          final totalsByLocation =
+              <String, ({String name, int present, int total})>{};
 
           for (final loc in locations) {
             totalsByLocation[loc.id as String] = (
@@ -644,13 +717,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
           for (final s in summaries) {
             final locationId = s['location_id'] as String?;
-            if (locationId == null || !totalsByLocation.containsKey(locationId)) {
+            if (locationId == null ||
+                !totalsByLocation.containsKey(locationId)) {
               continue;
             }
             final current = totalsByLocation[locationId]!;
             totalsByLocation[locationId] = (
               name: current.name,
-              present: current.present +
+              present:
+                  current.present +
                   ((s['present_count'] as num?)?.toInt() ?? 0),
               total:
                   current.total + ((s['total_members'] as num?)?.toInt() ?? 0),
@@ -660,12 +735,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           final barData = locations.map((loc) {
             final stats = totalsByLocation[loc.id]!;
             final pct = stats.total == 0
-                ? 0.0
+                ? null
                 : (stats.present / stats.total) * 100;
-            return {
-              'locationName': stats.name,
-              'percentage': pct,
-            };
+            return {'locationName': stats.name, 'percentage': pct};
           }).toList();
 
           return LocationBarChart(data: barData);
@@ -716,9 +788,9 @@ class _QuickActionButton extends StatelessWidget {
                 label,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
           ),

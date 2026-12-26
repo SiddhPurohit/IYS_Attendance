@@ -51,6 +51,11 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
   /// memberId → present (true = present, false = absent)
   final Map<String, bool> _attendanceMap = {};
 
+  /// The marks as they were in the database when the roster was seeded. Only
+  /// differences from this are saved, so a save never undoes a mark someone
+  /// else changed in the meantime.
+  Map<String, bool> _savedMarks = const {};
+
   String get _dateString =>
       DateFormat('yyyy-MM-dd').format(_selectedDate);
 
@@ -252,8 +257,12 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
 
           // Members list
           Expanded(
+            // Until the roster is seeded, wait for fresh data rather than
+            // seeding from a copy that is being refetched.
             child: membersAsync.when(
+              skipLoadingOnRefresh: _initialized,
               data: (members) => existingAsync.when(
+                skipLoadingOnRefresh: _initialized,
                 data: (existing) => _buildAttendanceList(
                   context,
                   members,
@@ -304,13 +313,9 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
     required bool showLocationBadges,
     required Map<String, String> locationNames,
   }) {
-    // Seed once per roster: whatever was marked before, everyone else
-    // present by default. Guarded on _initialized so re-builds never clobber
-    // toggles the admin has already made.
+    if (!_initialized) _savedMarks = Map.of(existing);
+    _seedMarks(members);
     if (!_initialized) {
-      for (final member in members) {
-        _attendanceMap[member.id] = existing[member.id] ?? true;
-      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() => _initialized = true);
       });
@@ -322,6 +327,28 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
       showLocationBadges: showLocationBadges,
       locationNames: locationNames,
     );
+  }
+
+  /// Gives every devotee on the roster a mark, so what is shown is exactly
+  /// what gets saved. Marks already set, saved or toggled, are kept.
+  ///
+  /// Everyone starts present in a session that hasn't been marked. Once a
+  /// location's session has been marked, anyone still without a mark was not
+  /// counted that day, so they start absent instead of being given an
+  /// attendance nobody recorded.
+  void _seedMarks(List<Member> members) {
+    final ids = {for (final m in members) m.id};
+    _attendanceMap.removeWhere((id, _) => !ids.contains(id));
+    final markedLocations = {
+      for (final m in members)
+        if (_savedMarks.containsKey(m.id)) m.locationId,
+    };
+    for (final m in members) {
+      _attendanceMap.putIfAbsent(
+        m.id,
+        () => _savedMarks[m.id] ?? !markedLocations.contains(m.locationId),
+      );
+    }
   }
 
   Widget _membersList(
@@ -363,9 +390,12 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
     return Column(
       children: [
         // Summary bar
-        Padding(
+        Container(
+          width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
                 padding:
@@ -381,7 +411,6 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
                       ),
                 ),
               ),
-              const Spacer(),
               // Mark all / Unmark all
               TextButton(
                 onPressed: () {
@@ -413,7 +442,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
             itemCount: filtered.length,
             itemBuilder: (context, index) {
               final member = filtered[index];
-              final isPresent = _attendanceMap[member.id] ?? true;
+              final isPresent = _attendanceMap[member.id] ?? false;
 
               return _AttendanceRow(
                 name: member.fullName,
@@ -501,19 +530,23 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
     String? knownSessionId,
   ) async {
     setState(() => _saving = true);
+    final changed = {
+      for (final e in _attendanceMap.entries)
+        if (_savedMarks[e.key] != e.value) e.key: e.value,
+    };
 
     try {
       if (knownSessionId != null) {
         await saveAttendanceForSession(
           sessionId: knownSessionId,
-          attendanceMap: _attendanceMap,
+          attendanceMap: changed,
         );
       } else {
         // Fans out to one session per location represented in the roster.
         await saveAttendanceAcrossLocations(
           date: dateString,
           members: members,
-          attendanceMap: _attendanceMap,
+          attendanceMap: changed,
         );
       }
 
@@ -522,6 +555,8 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
       // Refresh every attendance-derived list so the sessions list, session
       // detail and dashboard reflect this save without an app restart.
       invalidateAttendanceCaches(ref);
+      // Start again from what the database now holds.
+      setState(_resetRoster);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -719,24 +754,25 @@ class _DatePickerBar extends StatelessWidget {
         children: [
           const Icon(Icons.calendar_today, size: 20, color: AppColors.saffron),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                DateFormat('EEEE, d MMMM yyyy').format(selectedDate),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              if (isToday)
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  'Today',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.presentGreen,
-                        fontWeight: FontWeight.w500,
-                      ),
+                  DateFormat('EEEE, d MMMM yyyy').format(selectedDate),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-            ],
+                if (isToday)
+                  Text(
+                    'Today',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.presentGreen,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+              ],
+            ),
           ),
-          const Spacer(),
           TextButton(
             onPressed: () async {
               final picked = await showDatePicker(

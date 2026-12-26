@@ -144,7 +144,8 @@ class _FollowUpScreenState extends ConsumerState<FollowUpScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        '${list.length} active devotees',
+                        '${list.length} active '
+                        '${list.length == 1 ? 'devotee' : 'devotees'}',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                     ),

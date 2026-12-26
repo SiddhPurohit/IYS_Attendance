@@ -116,7 +116,9 @@ class _Field extends StatelessWidget {
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: trailing == null
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
           SizedBox(
             width: 112,
@@ -362,6 +364,9 @@ class _ContactCard extends ConsumerWidget {
               ? null
               : IconButton(
                   visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 32),
                   tooltip: 'Copy phone',
                   icon: const Icon(Icons.copy, size: 18),
                   onPressed: () async {
