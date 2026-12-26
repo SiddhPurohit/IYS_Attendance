@@ -151,6 +151,7 @@ class _ManageMembersScreenState extends ConsumerState<ManageMembersScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: TextField(
+              autocorrect: false,
               decoration: const InputDecoration(
                 hintText: 'Search by name or phone',
                 prefixIcon: Icon(Icons.search),

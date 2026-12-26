@@ -239,6 +239,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: TextField(
+              autocorrect: false,
               onChanged: (value) => setState(() => _searchQuery = value),
               decoration: InputDecoration(
                 hintText: 'Search by name...',

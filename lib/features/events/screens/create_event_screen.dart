@@ -122,6 +122,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _titleController,
+                  autocorrect: false,
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
                     hintText: 'e.g. Janmashtami',

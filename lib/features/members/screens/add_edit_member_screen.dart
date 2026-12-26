@@ -206,6 +206,8 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _nameController,
+                  // Autocorrect turns devotee names into English words.
+                  autocorrect: false,
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(
                     hintText: 'Enter full name',
@@ -390,6 +392,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _emailController,
+                  autocorrect: false,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
                     hintText: 'Email address',
@@ -474,6 +477,8 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
       padding: const EdgeInsets.only(bottom: 16),
       child: TextFormField(
         controller: controller,
+        // These hold names of companies, colleges and places.
+        autocorrect: false,
         keyboardType: number ? TextInputType.number : TextInputType.text,
         textCapitalization:
             number ? TextCapitalization.none : TextCapitalization.words,

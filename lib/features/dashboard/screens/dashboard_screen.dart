@@ -280,6 +280,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     key: _searchKey,
                     controller: _searchController,
                     focusNode: _searchFocus,
+                    autocorrect: false,
                     onChanged: (val) =>
                         setState(() => _searchQuery = val.trim()),
                     decoration: InputDecoration(
