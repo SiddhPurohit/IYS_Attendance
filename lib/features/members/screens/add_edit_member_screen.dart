@@ -34,7 +34,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
   final _roundsController = TextEditingController();
   final _orgController = TextEditingController();
   final _roleController = TextEditingController();
-  final _workCityController = TextEditingController();
+  final _cityController = TextEditingController();
   final _institutionController = TextEditingController();
   final _courseController = TextEditingController();
   final _studyYearController = TextEditingController();
@@ -76,7 +76,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
       _roundsController,
       _orgController,
       _roleController,
-      _workCityController,
+      _cityController,
       _institutionController,
       _courseController,
       _studyYearController,
@@ -116,7 +116,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
             _qualification = member.highestQualification;
             _orgController.text = member.orgName ?? '';
             _roleController.text = member.jobRole ?? '';
-            _workCityController.text = member.workCity ?? '';
+            _cityController.text = member.city ?? '';
             _institutionController.text = member.studyInstitution ?? '';
             _courseController.text = member.studyCourse ?? '';
             _studyYearController.text = member.studyYear?.toString() ?? '';
@@ -447,7 +447,7 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
         occupationStatus: _occupation,
         orgName: _text(_orgController),
         jobRole: _text(_roleController),
-        workCity: _text(_workCityController),
+        city: _text(_cityController),
         studyInstitution: _text(_institutionController),
         studyCourse: _text(_courseController),
         studyYear: int.tryParse(_studyYearController.text.trim()),
@@ -621,13 +621,13 @@ class _AddEditMemberScreenState extends ConsumerState<AddEditMemberScreen> {
         ],
       ),
       const SizedBox(height: 16),
+      _field(_cityController, 'City (where they are based)',
+          icon: Icons.place_outlined),
       if (working) ...[
         _field(_orgController, 'Company or organisation',
             icon: Icons.business_outlined),
         _field(_roleController, 'Role or designation',
             icon: Icons.badge_outlined),
-        _field(_workCityController, 'Work location (city or area)',
-            icon: Icons.place_outlined),
       ],
       if (student) ...[
         _field(_institutionController, 'College or school',

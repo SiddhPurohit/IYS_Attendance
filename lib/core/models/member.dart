@@ -93,7 +93,7 @@ class Member {
   final OccupationStatus? occupationStatus;
   final String? orgName;
   final String? jobRole;
-  final String? workCity;
+  final String? city;
   final String? studyInstitution;
   final String? studyCourse;
   final int? studyYear;
@@ -121,7 +121,7 @@ class Member {
     this.occupationStatus,
     this.orgName,
     this.jobRole,
-    this.workCity,
+    this.city,
     this.studyInstitution,
     this.studyCourse,
     this.studyYear,
@@ -157,7 +157,7 @@ class Member {
           OccupationStatus.parse(json['occupation_status'] as String?),
       orgName: json['org_name'] as String?,
       jobRole: json['job_role'] as String?,
-      workCity: json['work_city'] as String?,
+      city: json['city'] as String?,
       studyInstitution: json['study_institution'] as String?,
       studyCourse: json['study_course'] as String?,
       studyYear: (json['study_year'] as num?)?.toInt(),
@@ -178,7 +178,7 @@ class MemberProfileInput {
   final OccupationStatus? occupationStatus;
   final String? orgName;
   final String? jobRole;
-  final String? workCity;
+  final String? city;
   final String? studyInstitution;
   final String? studyCourse;
   final int? studyYear;
@@ -193,7 +193,7 @@ class MemberProfileInput {
     this.occupationStatus,
     this.orgName,
     this.jobRole,
-    this.workCity,
+    this.city,
     this.studyInstitution,
     this.studyCourse,
     this.studyYear,
@@ -215,7 +215,7 @@ class MemberProfileInput {
       'occupation_status': occupationStatus?.value,
       'org_name': working ? orgName : null,
       'job_role': working ? jobRole : null,
-      'work_city': working ? workCity : null,
+      'city': city,
       'study_institution': student ? studyInstitution : null,
       'study_course': student ? studyCourse : null,
       'study_year': student ? studyYear : null,

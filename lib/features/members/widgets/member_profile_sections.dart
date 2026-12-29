@@ -409,14 +409,14 @@ class _WorkStudyCard extends StatelessWidget {
       icon: student ? Icons.school_outlined : Icons.work_outline,
       title: student ? 'Studies' : 'Work',
       children: [
-        if (o == null)
+        if (o == null && member.city == null)
           const _Empty('Not added yet. Tap edit to add.')
         else ...[
-          _Field('Occupation', o.label),
-          if (o.isWorking) ...[
+          if (o != null) _Field('Occupation', o.label),
+          _Field('City', member.city),
+          if (o != null && o.isWorking) ...[
             _Field('Organisation', member.orgName),
             _Field('Role', member.jobRole),
-            _Field('Work location', member.workCity),
           ],
           if (student) ...[
             _Field('Studying at', member.studyInstitution),

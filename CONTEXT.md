@@ -613,7 +613,7 @@ Apply it together with the app build that reads `status`: it drops
   delete devotees; only a super admin can.
 - `members.devotee_type` (`youth` / `grihastha`), `notes`,
   `spouse_member_id`, and work and education columns
-  (`occupation_status`, `org_name`, `job_role`, `work_city`,
+  (`occupation_status`, `org_name`, `job_role`, `city`,
   `study_institution`, `study_course`, `study_year`,
   `highest_qualification`, `qualification_*`). Admins see and edit these
   under the same location scoping as name and phone, which is why they live
