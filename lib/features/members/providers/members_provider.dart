@@ -224,3 +224,25 @@ Future<void> setSpouse(String memberId, String? spouseId) async {
       .update({'spouse_member_id': spouseId})
       .eq('id', memberId);
 }
+
+/// Marks [memberId] as married in one step on the server: both devotees
+/// become grihastha and are linked to each other. Pass [spouseId] to link a
+/// devotee already in the app, or [spouseName] (and optionally
+/// [spousePhone]) to add the spouse as a new devotee at the same centre.
+/// Attendance history is untouched. Returns the spouse's id.
+Future<String> markMarried({
+  required String memberId,
+  String? spouseId,
+  String? spouseName,
+  String? spousePhone,
+  DateTime? marriedOn,
+}) async {
+  final id = await _client.rpc('mark_married', params: {
+    'p_member': memberId,
+    'p_spouse': spouseId,
+    'p_spouse_name': spouseName,
+    'p_spouse_phone': spousePhone,
+    'p_married_on': marriedOn == null ? null : _day(marriedOn),
+  });
+  return id as String;
+}

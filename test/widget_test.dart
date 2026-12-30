@@ -55,6 +55,25 @@ void main() {
       expect(member.status, MemberStatus.active);
       expect(member.devoteeType, DevoteeType.youth);
       expect(member.occupationStatus, isNull);
+      expect(member.marriedOn, isNull);
+      expect(member.canMarkMarried, true);
+    });
+
+    test('Member.fromJson reads the marriage fields', () {
+      final member = Member.fromJson({
+        'id': 'mem-3',
+        'full_name': 'Pritesh',
+        'location_id': 'loc-1',
+        'created_at': '2025-01-01T00:00:00.000Z',
+        'joined_on': '2025-01-01',
+        'devotee_type': 'grihastha',
+        'spouse_member_id': 'mem-4',
+        'married_on': '2026-12-01',
+        'devotee_type_changed_on': '2026-12-30',
+      });
+      expect(member.marriedOn, DateTime(2026, 12, 1));
+      expect(member.devoteeTypeChangedOn, DateTime(2026, 12, 30));
+      expect(member.canMarkMarried, false);
     });
 
     test('MemberProfileInput clears fields that no longer apply', () {

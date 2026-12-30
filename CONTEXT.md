@@ -625,6 +625,28 @@ Apply it together with the app build that reads `status`: it drops
 - Views `member_overview` (member + location + current rounds) and
   `followup_candidates` (active only).
 
+## Marking a devotee as married (Dec 2026)
+
+Migration: [`supabase/grihastha_move.sql`](supabase/grihastha_move.sql).
+Additive only, so it can go live before or with the app build.
+
+- "Mark as married" in the devotee page's menu (youth devotees with no
+  spouse) calls the `mark_married` RPC. In one transaction it makes both
+  devotees `grihastha` and links them to each other, adding the spouse as a
+  new devotee at the same centre if they aren't in the app yet. The couple
+  stays at the husband's centre. SECURITY INVOKER, so RLS scopes it to the
+  admin's centres.
+- `members.devotee_type_changed_on` (stamped by the trigger) and
+  `members.married_on` (optional). A unique partial index keeps each
+  `spouse_member_id` to one devotee.
+- Attendance history needs no change: attendance rows hang off
+  `member_id`, and the summaries and the sheet export count a devotee's own
+  rows.
+- `member_overview` and `private.sheet_export` gain columns at the end
+  (`spouse_name`, `married_on`; the overview also `devotee_type_changed_on`).
+  The Apps Script picks columns by name, so it shows them only once its
+  `DIRECTORY_COLS` lists them.
+
 ## Attendance fixes (Dec 2026)
 
 Migration: [`supabase/attendance_fixes.sql`](supabase/attendance_fixes.sql).

@@ -188,6 +188,9 @@ Color _statusColor(MemberStatus s) => switch (s) {
       MemberStatus.left => Colors.grey,
     };
 
+/// Menu value for "Mark as married" in the header card.
+const _markMarried = 'mark_married';
+
 class _HeaderCard extends ConsumerWidget {
   final Member member;
   const _HeaderCard({required this.member});
@@ -246,18 +249,25 @@ class _HeaderCard extends ConsumerWidget {
                     ],
                   ),
                 ),
-                PopupMenuButton<MemberStatus>(
-                  tooltip: 'Change status',
+                // Values are a MemberStatus, or _markMarried.
+                PopupMenuButton<Object>(
+                  tooltip: 'More actions',
                   icon: const Icon(Icons.more_vert),
-                  onSelected: (s) =>
-                      confirmAndSetStatus(context, ref, member, s),
+                  onSelected: (v) => v is MemberStatus
+                      ? confirmAndSetStatus(context, ref, member, v)
+                      : promptAndMarkMarried(context, ref, member),
                   itemBuilder: (_) => [
                     for (final s in MemberStatus.values)
                       if (s != member.status)
-                        PopupMenuItem(
+                        PopupMenuItem<Object>(
                           value: s,
                           child: Text('Set as ${s.label.toLowerCase()}'),
                         ),
+                    if (member.canMarkMarried)
+                      const PopupMenuItem<Object>(
+                        value: _markMarried,
+                        child: Text('Mark as married'),
+                      ),
                   ],
                 ),
               ],
@@ -392,6 +402,8 @@ class _ContactCard extends ConsumerWidget {
             spouse?.fullName ?? 'Linked devotee',
             onTap: () => context.push('$routeBase/member/$spouseId'),
           ),
+        if (member.marriedOn != null)
+          _Field('Married on', DateFormat.yMMMd().format(member.marriedOn!)),
       ],
     );
   }

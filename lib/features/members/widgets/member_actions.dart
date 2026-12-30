@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/models/member.dart';
 import '../../../core/theme/app_theme.dart';
@@ -93,6 +94,52 @@ Future<bool> promptAndRecordRounds(
   ref.invalidate(followUpListProvider);
   if (context.mounted) _snack(context, 'Rounds updated to $rounds');
   return true;
+}
+
+/// Asks who [member] married, then makes both of them grihastha and links
+/// them, adding the spouse as a new devotee at the same centre if needed.
+/// Returns true once saved.
+Future<bool> promptAndMarkMarried(
+  BuildContext context,
+  WidgetRef ref,
+  Member member,
+) async {
+  final answer = await showDialog<_MarriedAnswer>(
+    context: context,
+    builder: (_) => _MarriedDialog(member: member),
+  );
+  if (answer == null) return false;
+
+  try {
+    await markMarried(
+      memberId: member.id,
+      spouseId: answer.spouseId,
+      spouseName: answer.spouseName,
+      spousePhone: answer.spousePhone,
+      marriedOn: answer.marriedOn,
+    );
+  } catch (e) {
+    if (context.mounted) _snack(context, 'Error: $e', error: true);
+    return false;
+  }
+  invalidateMemberCaches(ref);
+  if (context.mounted) {
+    _snack(context, '${member.fullName} is now grihastha');
+  }
+  return true;
+}
+
+class _MarriedAnswer {
+  final String? spouseId;
+  final String? spouseName;
+  final String? spousePhone;
+  final DateTime? marriedOn;
+  const _MarriedAnswer({
+    this.spouseId,
+    this.spouseName,
+    this.spousePhone,
+    this.marriedOn,
+  });
 }
 
 // These dialogs own their text controllers. Disposing a controller as soon as
@@ -210,6 +257,147 @@ class _RoundsDialogState extends State<_RoundsDialog> {
             if (_formKey.currentState!.validate()) {
               Navigator.pop(context, int.parse(_rounds.text.trim()));
             }
+          },
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Asks for the spouse (new, or a devotee already at the same centre) and an
+/// optional wedding date. Pops a [_MarriedAnswer], or null when cancelled.
+class _MarriedDialog extends ConsumerStatefulWidget {
+  final Member member;
+  const _MarriedDialog({required this.member});
+
+  @override
+  ConsumerState<_MarriedDialog> createState() => _MarriedDialogState();
+}
+
+class _MarriedDialogState extends ConsumerState<_MarriedDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  bool _addNew = true;
+  String? _spouseId;
+  DateTime? _marriedOn;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _marriedOn ?? now,
+      firstDate: DateTime(now.year - 10),
+      lastDate: now,
+    );
+    if (picked != null) setState(() => _marriedOn = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final candidates = (ref
+                .watch(membersListProvider((
+                  locationId: widget.member.locationId,
+                  includeInactive: false,
+                )))
+                .value ??
+            const <Member>[])
+        .where((m) => m.id != widget.member.id && m.spouseMemberId == null)
+        .toList();
+
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Mark as married'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${widget.member.fullName} and their spouse will both be '
+              'grihastha, linked to each other, at this centre. '
+              'Attendance history stays as it is.',
+            ),
+            const SizedBox(height: 16),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, label: Text('Add spouse')),
+                ButtonSegment(value: false, label: Text('Already a devotee')),
+              ],
+              selected: {_addNew},
+              onSelectionChanged: (v) => setState(() => _addNew = v.first),
+            ),
+            const SizedBox(height: 12),
+            if (_addNew) ...[
+              TextFormField(
+                controller: _name,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: "Spouse's name"),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Enter a name' : null,
+              ),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                decoration:
+                    const InputDecoration(labelText: 'Phone (optional)'),
+              ),
+            ] else
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _spouseId,
+                decoration: const InputDecoration(labelText: 'Spouse'),
+                items: [
+                  for (final m in candidates)
+                    DropdownMenuItem(value: m.id, child: Text(m.fullName)),
+                ],
+                onChanged: (v) => setState(() => _spouseId = v),
+                validator: (v) => v == null
+                    ? (candidates.isEmpty
+                        ? 'No unlinked devotee at this centre'
+                        : 'Pick the spouse')
+                    : null,
+              ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _pickDate,
+              icon: const Icon(Icons.event_outlined),
+              label: Text(_marriedOn == null
+                  ? 'Wedding date (optional)'
+                  : 'Married on ${DateFormat.yMMMd().format(_marriedOn!)}'),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+            final phone = _phone.text.trim();
+            Navigator.pop(
+              context,
+              _addNew
+                  ? _MarriedAnswer(
+                      spouseName: _name.text.trim(),
+                      spousePhone: phone.isEmpty ? null : phone,
+                      marriedOn: _marriedOn,
+                    )
+                  : _MarriedAnswer(spouseId: _spouseId, marriedOn: _marriedOn),
+            );
           },
           child: const Text('Save'),
         ),

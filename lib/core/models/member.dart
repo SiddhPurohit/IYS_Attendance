@@ -89,6 +89,12 @@ class Member {
   final String? spouseMemberId;
   final String? notes;
 
+  /// Day the type last changed (e.g. youth to grihastha). Set by the database.
+  final DateTime? devoteeTypeChangedOn;
+
+  /// Wedding date, if an admin entered it.
+  final DateTime? marriedOn;
+
   // Work and education. Which of these apply depends on [occupationStatus].
   final OccupationStatus? occupationStatus;
   final String? orgName;
@@ -118,6 +124,8 @@ class Member {
     this.statusNote,
     this.spouseMemberId,
     this.notes,
+    this.devoteeTypeChangedOn,
+    this.marriedOn,
     this.occupationStatus,
     this.orgName,
     this.jobRole,
@@ -132,6 +140,10 @@ class Member {
   });
 
   bool get isActive => status == MemberStatus.active;
+
+  /// A youth devotee with no spouse yet can be marked as married.
+  bool get canMarkMarried =>
+      devoteeType == DevoteeType.youth && spouseMemberId == null;
 
   static DateTime? _date(Object? v) =>
       v == null ? null : DateTime.parse(v as String);
@@ -153,6 +165,8 @@ class Member {
       statusNote: json['status_note'] as String?,
       spouseMemberId: json['spouse_member_id'] as String?,
       notes: json['notes'] as String?,
+      devoteeTypeChangedOn: _date(json['devotee_type_changed_on']),
+      marriedOn: _date(json['married_on']),
       occupationStatus:
           OccupationStatus.parse(json['occupation_status'] as String?),
       orgName: json['org_name'] as String?,
